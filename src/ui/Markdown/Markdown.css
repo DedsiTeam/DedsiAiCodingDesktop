@@ -1,0 +1,127 @@
+.ui-markdown {
+  line-height: 1.7;
+  color: var(--g700);
+  overflow-wrap: anywhere;
+}
+.ui-markdown > :first-child {
+  margin-top: 0;
+}
+.ui-markdown > :last-child {
+  margin-bottom: 0;
+}
+.ui-markdown p,
+.ui-markdown ul,
+.ui-markdown ol,
+.ui-markdown blockquote,
+.ui-markdown table {
+  margin: 0 0 8px;
+}
+.ui-markdown ul,
+.ui-markdown ol {
+  padding-left: 20px;
+}
+.ui-markdown li > p {
+  margin: 0;
+}
+.ui-markdown h1,
+.ui-markdown h2,
+.ui-markdown h3,
+.ui-markdown h4 {
+  margin: 14px 0 6px;
+  line-height: 1.4;
+  font-weight: 650;
+}
+.ui-markdown h1 {
+  font-size: 17px;
+}
+.ui-markdown h2 {
+  font-size: 15.5px;
+}
+.ui-markdown h3,
+.ui-markdown h4 {
+  font-size: 14px;
+}
+.ui-markdown strong,
+.ui-markdown :is(h1, h2, h3, h4),
+.ui-markdown a {
+  color: var(--theme);
+}
+.ui-markdown a {
+  text-underline-offset: 2px;
+}
+.ui-markdown blockquote {
+  padding: 2px 12px;
+  border-left: 2px solid var(--g300);
+  color: var(--g600);
+}
+.ui-markdown blockquote > :last-child {
+  margin-bottom: 0;
+}
+.ui-markdown hr {
+  border: 0;
+  border-top: 1px solid var(--hair);
+  margin: 12px 0;
+}
+.ui-markdown table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.ui-markdown th,
+.ui-markdown td {
+  padding: 5px 10px;
+  border: 1px solid var(--hair);
+  text-align: left;
+}
+.ui-markdown th {
+  background: var(--g100);
+  color: var(--theme);
+}
+.ui-markdown code {
+  font-family: var(--mono);
+  font-size: 12px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(0, 0, 0, 0.06);
+  color: var(--theme);
+}
+.ui-markdown pre {
+  margin: 0 0 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.75);
+  border: 1px solid var(--hair);
+  overflow-x: auto;
+  line-height: 1.6;
+}
+.ui-markdown pre code {
+  padding: 0;
+  background: none;
+  color: var(--g700);
+  white-space: pre;
+  overflow-wrap: normal;
+}
+.ui-markdown__img {
+  color: var(--g500);
+}
+
+.ui-markdown :is(.hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-built_in, .hljs-type, .hljs-meta) {
+  color: var(--theme);
+  font-weight: 700;
+}
+.ui-markdown :is(.hljs-title, .hljs-section, .hljs-name, .hljs-attr, .hljs-attribute) {
+  color: var(--theme);
+  font-weight: 600;
+}
+.ui-markdown :is(.hljs-string, .hljs-regexp, .hljs-addition) {
+  color: var(--g500);
+}
+.ui-markdown :is(.hljs-number, .hljs-symbol, .hljs-variable, .hljs-template-variable) {
+  color: var(--theme);
+}
+.ui-markdown :is(.hljs-comment, .hljs-quote, .hljs-deletion) {
+  color: var(--g400);
+  font-style: italic;
+}

@@ -1,0 +1,68 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { open } from "@tauri-apps/plugin-dialog";
+import type { AgentEvent, AgentId, InteractionReply, Project, Quota, SessionConfig } from "./types";
+
+export interface SessionSummary {
+  id: string;
+  title: string;
+  updatedAt: number;
+}
+
+export interface OpenedSession {
+  id: string;
+  config: SessionConfig;
+  history: AgentEvent[];
+}
+
+export interface SessionEvent {
+  agent: AgentId;
+  sessionId: string;
+  event: AgentEvent;
+}
+
+export interface ImageInput {
+  mimeType: string;
+  data: string;
+}
+
+export const backend = {
+  bootstrap: () =>
+    invoke<{ workspace: unknown; projects: Project[]; available: AgentId[] }>("bootstrap"),
+  saveWorkspace: (workspace: unknown) => invoke<void>("save_workspace", { workspace }),
+  addProject: (path: string) => invoke<Project>("add_project", { path }),
+  defaults: (agent: AgentId) => invoke<SessionConfig>("agent_defaults", { agent }),
+  listSessions: (agent: AgentId, cwd: string) => invoke<SessionSummary[]>("list_sessions", { agent, cwd }),
+  createSession: (agent: AgentId, cwd: string) => invoke<OpenedSession>("create_session", { agent, cwd }),
+  loadSession: (agent: AgentId, id: string, cwd: string) =>
+    invoke<OpenedSession>("load_session", { agent, id, cwd }),
+  send: (agent: AgentId, id: string, text: string, images: ImageInput[]) =>
+    invoke<void>("send_prompt", { agent, id, text, images }),
+  cancel: (agent: AgentId, id: string) => invoke<void>("cancel_prompt", { agent, id }),
+  respond: (agent: AgentId, requestId: string, optionId: string) =>
+    invoke<void>("respond_permission", { agent, requestId, optionId }),
+  reply: (agent: AgentId, requestId: string, reply: InteractionReply) =>
+    invoke<void>("respond_interaction", { agent, requestId, reply }),
+  setModel: (agent: AgentId, id: string, model: string) =>
+    invoke<SessionConfig>("set_model", { agent, id, model }),
+  setMode: (agent: AgentId, id: string, mode: string) => invoke<SessionConfig>("set_mode", { agent, id, mode }),
+  setEffort: (agent: AgentId, id: string, effort: string) =>
+    invoke<SessionConfig>("set_effort", { agent, id, effort }),
+  setPermission: (agent: AgentId, id: string, permission: string) =>
+    invoke<SessionConfig>("set_permission", { agent, id, permission }),
+  rename: (agent: AgentId, id: string, cwd: string, title: string) =>
+    invoke<void>("rename_session", { agent, id, cwd, title }),
+  remove: (agent: AgentId, id: string, cwd: string) => invoke<void>("delete_session", { agent, id, cwd }),
+  quota: (agent: AgentId) => invoke<Quota>("agent_quota", { agent }),
+  openLink: (url: string) => invoke<void>("open_link", { url }),
+  onEvent: (handler: (e: SessionEvent) => void) => listen<SessionEvent>("agent-event", (e) => handler(e.payload)),
+  pickFolder: async () => {
+    const picked = await open({ directory: true, multiple: false, title: "选择项目目录" });
+    return typeof picked === "string" ? picked : null;
+  },
+};
+
+export function toImageInput(dataUrl: string): ImageInput {
+  const comma = dataUrl.indexOf(",");
+  return { mimeType: dataUrl.slice(5, dataUrl.indexOf(";")), data: dataUrl.slice(comma + 1) };
+}

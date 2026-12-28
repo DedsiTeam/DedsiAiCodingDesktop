@@ -1,0 +1,48 @@
+.ui-input {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 3px 4px 3px 11px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.7);
+  border: 1px solid var(--hair);
+  color: var(--g500);
+  transition: border-color 0.15s;
+}
+.ui-input:focus-within {
+  border-color: var(--theme-line);
+  background: var(--white);
+}
+.ui-input--dashed {
+  border-style: dashed;
+  border-color: var(--g300);
+}
+.ui-input--sm {
+  min-height: 28px;
+  padding: 0 8px;
+  border-radius: 8px;
+  font-size: 12.5px;
+}
+.ui-input > svg {
+  flex: none;
+}
+.ui-input input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--theme);
+}
+
+.ui-textarea {
+  display: block;
+  width: 100%;
+  resize: none;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  padding: 2px 6px 8px;
+  line-height: 1.55;
+}

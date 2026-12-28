@@ -1,0 +1,36 @@
+.ui-collapsible {
+  color: var(--g600);
+  font-size: 12px;
+}
+.ui-collapsible__head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 10px;
+  text-align: left;
+}
+.ui-collapsible__head > svg {
+  flex: none;
+}
+.ui-collapsible__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ui-collapsible__chevron {
+  transition: transform 0.15s;
+  color: var(--g400);
+}
+.ui-collapsible.is-open .ui-collapsible__chevron {
+  transform: rotate(90deg);
+}
+.ui-collapsible__body {
+  padding: 0 10px 9px 30px;
+  line-height: 1.6;
+}
+.ui-collapsible__body p {
+  margin: 0;
+}

@@ -1,0 +1,101 @@
+:root {
+  --theme: #0b132b;
+  --theme-hover: rgba(11, 19, 43, 0.88);
+  --theme-line: rgba(11, 19, 43, 0.3);
+  --white: #ffffff;
+  --g50: #f7f7f8;
+  --g100: #efeff1;
+  --g200: #e3e3e6;
+  --g300: #cfcfd4;
+  --g400: #a6a6ad;
+  --g500: #7d7d85;
+  --g600: #5c5c64;
+  --g700: #3f3f46;
+  --line: rgba(255, 255, 255, 0.9);
+  --hair: rgba(0, 0, 0, 0.08);
+  --hover: rgba(0, 0, 0, 0.05);
+  --radius: 22px;
+  --mono: "Cascadia Code", Consolas, monospace;
+  font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+  font-size: 13px;
+  color: var(--theme);
+  -webkit-font-smoothing: antialiased;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--g100);
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--g400);
+}
+
+:focus-visible {
+  outline: 2px solid rgba(11, 19, 43, 0.35);
+  outline-offset: 1px;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.12);
+  border-radius: 8px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+@keyframes ui-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes ui-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+@keyframes ui-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes ui-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}

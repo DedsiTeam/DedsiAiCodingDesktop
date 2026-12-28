@@ -1,0 +1,158 @@
+import { memo } from "react";
+import {
+  Brain,
+  Check,
+  Circle,
+  CircleCheck,
+  CircleDot,
+  FileText,
+  ListChecks,
+  PencilLine,
+  Search,
+  ShieldAlert,
+  Terminal,
+  Wrench,
+  X,
+} from "lucide-react";
+import { backend } from "../backend";
+import { useStore } from "../store";
+import type { ChatItem, PermissionOption } from "../types";
+import { Button, CodeBlock, Collapsible, Indicator, Markdown, Surface, cx } from "../ui";
+import { PlanApprovalCard, QuestionCard } from "./Interaction";
+
+const TOOL_ICON = { read: FileText, edit: PencilLine, run: Terminal, search: Search, other: Wrench };
+
+const OPTION: Record<string, { label: string; done: string; variant: "primary" | "default" | "ghost" }> = {
+  allow_once: { label: "允许", done: "已允许", variant: "primary" },
+  allow_always: { label: "始终允许", done: "已始终允许", variant: "default" },
+  reject_once: { label: "拒绝", done: "已拒绝", variant: "ghost" },
+  reject_always: { label: "始终拒绝", done: "已始终拒绝", variant: "ghost" },
+};
+
+function describe(o: PermissionOption, all: PermissionOption[]) {
+  const known = OPTION[o.kind];
+  const unique = all.filter((x) => x.kind === o.kind).length === 1;
+  if (known && unique) {
+    if (o.kind === "allow_always" && /session/i.test(o.id + o.name)) {
+      return { ...known, label: "本会话允许", done: "本会话已允许" };
+    }
+    return known;
+  }
+  return { label: o.name, done: o.name, variant: known?.variant ?? ("default" as const) };
+}
+
+const ORDER = Object.keys(OPTION);
+const rank = (o: PermissionOption) => (ORDER.includes(o.kind) ? ORDER.indexOf(o.kind) : ORDER.length);
+
+const openLink = (href: string) => {
+  if (/^(https?|file):\/\//i.test(href)) {
+    void backend.openLink(href).catch((e) => useStore.getState().setError(String(e)));
+  }
+};
+
+export const ChatItemView = memo(function ChatItemView({ item, sessionId }: { item: ChatItem; sessionId: string }) {
+  switch (item.kind) {
+    case "user":
+      return (
+        <div className="msg-user">
+          {item.images.length > 0 && (
+            <div className="msg-images">
+              {item.images.map((src, i) => (
+                <img key={i} src={src} alt="附件图片" />
+              ))}
+            </div>
+          )}
+          {item.text && <div className="bubble">{item.text}</div>}
+        </div>
+      );
+    case "assistant":
+      return (
+        <Markdown className={cx("msg-assistant", item.streaming && "streaming")} onLink={openLink}>
+          {item.text}
+        </Markdown>
+      );
+    case "thought":
+      return (
+        <Collapsible icon={<Brain size={13} />} title={item.streaming ? "思考中…" : "思考过程"}>
+          <p className="thought">{item.text}</p>
+        </Collapsible>
+      );
+    case "tool": {
+      const Icon = TOOL_ICON[item.tool];
+      const extra =
+        item.status === "running" ? (
+          <Indicator variant="loading" />
+        ) : item.status === "failed" ? (
+          <X size={12} />
+        ) : (
+          <Check size={12} className="muted" />
+        );
+      return (
+        <Collapsible icon={<Icon size={13} />} title={item.title} extra={extra}>
+          <div className="tool-detail">
+            {item.input && <CodeBlock>{item.input}</CodeBlock>}
+            {item.output && <CodeBlock>{item.output}</CodeBlock>}
+            {!item.input && !item.output && <span className="muted">暂无详情</span>}
+          </div>
+        </Collapsible>
+      );
+    }
+    case "plan": {
+      const done = item.entries.filter((e) => e.status === "completed").length;
+      return (
+        <Collapsible
+          icon={<ListChecks size={13} />}
+          title={`计划 ${done}/${item.entries.length}`}
+          defaultOpen={done < item.entries.length}
+        >
+          <ul className="plan">
+            {item.entries.map((e, i) => {
+              const Icon = e.status === "completed" ? CircleCheck : e.status === "in_progress" ? CircleDot : Circle;
+              return (
+                <li key={i} className={e.status}>
+                  <Icon size={12} />
+                  <span>{e.content}</span>
+                </li>
+              );
+            })}
+          </ul>
+        </Collapsible>
+      );
+    }
+    case "permission":
+      return (
+        <Surface variant={item.decision ? "subtle" : "card"} className={cx("permission", item.decision && "resolved")}>
+          <div className="permission-head">
+            <ShieldAlert size={15} />
+            <strong>{item.title}</strong>
+            {item.decision && <span className="permission-result">{item.decision}</span>}
+          </div>
+          {item.detail && <CodeBlock filled>{item.detail}</CodeBlock>}
+          {!item.decision && (
+            <div className="permission-actions">
+              {[...item.options].sort((a, b) => rank(a) - rank(b)).map((o) => {
+                const d = describe(o, item.options);
+                return (
+                  <Button
+                    key={o.id}
+                    variant={d.variant}
+                    size="sm"
+                    title={o.name}
+                    onClick={() => useStore.getState().decide(sessionId, item.id, o.id, d.done)}
+                  >
+                    {d.label}
+                  </Button>
+                );
+              })}
+            </div>
+          )}
+        </Surface>
+      );
+    case "question":
+      return <QuestionCard item={item} sessionId={sessionId} />;
+    case "planApproval":
+      return <PlanApprovalCard item={item} sessionId={sessionId} onLink={openLink} />;
+    case "notice":
+      return <div className={cx("notice", item.error && "error")}>{item.text}</div>;
+  }
+});

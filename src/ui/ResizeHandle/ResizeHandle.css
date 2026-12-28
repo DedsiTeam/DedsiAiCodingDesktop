@@ -1,0 +1,27 @@
+.ui-resize {
+  flex: none;
+  width: 12px;
+  position: relative;
+  cursor: col-resize;
+  touch-action: none;
+}
+.ui-resize::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 50%;
+  width: 4px;
+  height: 44px;
+  margin-top: -22px;
+  border-radius: 4px;
+  background: var(--g400);
+  opacity: 0;
+  transition: opacity 0.15s, background 0.15s;
+}
+.ui-resize:hover::after {
+  opacity: 1;
+}
+.ui-resize.is-active::after {
+  opacity: 1;
+  background: var(--theme);
+}

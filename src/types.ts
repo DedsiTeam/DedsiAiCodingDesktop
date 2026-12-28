@@ -1,0 +1,160 @@
+export type AgentId = "grok" | "agy" | "codex";
+
+export type SessionStatus = "idle" | "running" | "waiting" | "done";
+
+export interface Agent {
+  id: AgentId;
+  name: string;
+  mark: string;
+}
+
+export interface Project {
+  path: string;
+  name: string;
+}
+
+export interface Choice {
+  id: string;
+  name: string;
+  description?: string;
+}
+
+export interface SessionConfig {
+  model: string | null;
+  models: Choice[];
+  mode: string | null;
+  modes: Choice[];
+  effort: string | null;
+  efforts: Choice[];
+  permission: string | null;
+  permissions: Choice[];
+  modelEfforts: Record<string, Choice[]>;
+}
+
+export interface PermissionOption {
+  id: string;
+  name: string;
+  kind: string;
+}
+
+export interface PlanEntry {
+  content: string;
+  status: string;
+}
+
+export interface Question {
+  question: string;
+  options: { label: string; description: string }[];
+  multiSelect: boolean;
+}
+
+export type InteractionReply =
+  | { type: "answers"; answers: Record<string, string[]> }
+  | { type: "plan"; approved: boolean; feedback?: string }
+  | { type: "skip" };
+
+export type ToolKind = "read" | "edit" | "run" | "search" | "other";
+
+export type ChatItem =
+  | { id: string; kind: "user"; text: string; images: string[]; messageId?: string }
+  | { id: string; kind: "assistant"; text: string; streaming?: boolean }
+  | { id: string; kind: "thought"; text: string; streaming?: boolean }
+  | {
+      id: string;
+      kind: "tool";
+      tool: ToolKind;
+      title: string;
+      input: string;
+      output: string;
+      status: "running" | "done" | "failed";
+    }
+  | { id: string; kind: "plan"; entries: PlanEntry[] }
+  | {
+      id: string;
+      kind: "permission";
+      title: string;
+      detail: string;
+      options: PermissionOption[];
+      decision?: string;
+    }
+  | { id: string; kind: "question"; questions: Question[]; decision?: string }
+  | { id: string; kind: "planApproval"; title: string; content: string; decision?: string }
+  | { id: string; kind: "notice"; text: string; error?: boolean };
+
+export const isInteraction = (
+  it: ChatItem,
+): it is Extract<ChatItem, { kind: "permission" | "question" | "planApproval" }> =>
+  it.kind === "permission" || it.kind === "question" || it.kind === "planApproval";
+
+export interface Session {
+  /** Stable key used by the UI. */
+  id: string;
+  /** Id assigned by the agent; null while the session is still a draft. */
+  remoteId: string | null;
+  agent: AgentId;
+  projectPath: string;
+  title: string;
+  renamed?: boolean;
+  status: SessionStatus;
+  updatedAt: number;
+  loaded: boolean;
+  loading?: boolean;
+  loadError?: string;
+  config: SessionConfig;
+  items: ChatItem[];
+}
+
+export interface QuotaWindow {
+  label: string;
+  usedPercent: number;
+  resetsAt: number | null;
+}
+
+export interface QuotaGroup {
+  name: string | null;
+  description: string | null;
+  windows: QuotaWindow[];
+}
+
+export interface Quota {
+  agent: AgentId;
+  installed: boolean;
+  plan: string | null;
+  account: string | null;
+  groups: QuotaGroup[];
+  note: string | null;
+  error: string | null;
+}
+
+export type LayoutMode = "row" | "two" | "one";
+
+export interface Pane {
+  id: string;
+  agent: AgentId | null;
+  projectPath: string | null;
+  sessionId: string | null;
+  width: number;
+  sidebarOpen: boolean;
+}
+
+export type AgentEvent =
+  | { type: "userMessage"; text: string; image: string | null; messageId: string | null }
+  | { type: "text"; text: string }
+  | { type: "thought"; text: string }
+  | {
+      type: "tool";
+      id: string;
+      tool: ToolKind | null;
+      title: string | null;
+      status: "running" | "done" | "failed" | null;
+      input: string | null;
+      output: string | null;
+    }
+  | { type: "plan"; entries: PlanEntry[] }
+  | { type: "permission"; requestId: string; title: string; detail: string; options: PermissionOption[] }
+  | { type: "question"; requestId: string; questions: Question[] }
+  | { type: "planApproval"; requestId: string; title: string; content: string }
+  | { type: "permissionResolved"; requestId: string }
+  | { type: "title"; title: string }
+  | { type: "config"; config: SessionConfig }
+  | { type: "turnEnd"; stopReason: string; error: string | null };
