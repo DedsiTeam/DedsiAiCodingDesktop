@@ -19,6 +19,9 @@ if (!import.meta.env.DEV) {
     "keydown",
     (event) => {
       const key = event.key.toLowerCase();
+      if (event.ctrlKey && event.target instanceof Element && event.target.closest(".terminal-screen")) {
+        if (key === "u" || (event.shiftKey && key === "c")) return;
+      }
       const inspect = event.key === "F12" || (event.ctrlKey && event.shiftKey && ["i", "j", "c"].includes(key)) || (event.ctrlKey && key === "u");
       if (!inspect) return;
       event.preventDefault();

@@ -145,7 +145,13 @@ impl McpCatalog {
                     config.insert(key, value);
                 }
             } else {
-                config.insert(key, json!({ "enabled": false }));
+                // Codex 在检查 enabled 之前就会解析连接方式。停用时只保留必要字段。
+                let entry = if server.transport == "http" {
+                    json!({ "enabled": false, "url": server.url })
+                } else {
+                    json!({ "enabled": false, "command": server.command })
+                };
+                config.insert(key, entry);
             }
         }
         Value::Object(config)
@@ -706,6 +712,26 @@ mod tests {
         let yes = catalog.codex_config(r"C:\Work\A");
         assert_eq!(yes["mcp_servers.my-work-todos"]["enabled"], true);
         let no = catalog.codex_config(r"C:\Work\B");
-        assert_eq!(no["mcp_servers.my-work-todos"]["enabled"], false);
+        assert_eq!(no["mcp_servers.my-work-todos"], json!({
+            "enabled": false, "url": BUILTIN_URL
+        }));
+    }
+
+    #[test]
+    fn codex_disabled_stdio_keeps_command() {
+        let mut server = builtin();
+        server.builtin = false;
+        server.name = "local".into();
+        server.enabled = false;
+        server.transport = "stdio".into();
+        server.url = None;
+        server.command = Some("node".into());
+        server.args = vec!["server.js".into()];
+        let catalog = McpCatalog {
+            stored: Mutex::new(Stored { servers: vec![server], ..Stored::default() }),
+        };
+        assert_eq!(catalog.codex_config("")["mcp_servers.local"], json!({
+            "enabled": false, "command": "node"
+        }));
     }
 }

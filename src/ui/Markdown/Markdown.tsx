@@ -1,8 +1,12 @@
-import { isValidElement, memo, useRef, type ReactNode } from "react";
+import { isValidElement, memo, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import ReactMarkdown, { defaultUrlTransform, type Components } from "react-markdown";
 import rehypeHighlight from "rehype-highlight";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
+import { SquareTerminal } from "lucide-react";
+import { TerminalPane, openTerminal } from "../../terminal/state";
+import { IconButton } from "../Button/Button";
+import { backend } from "../../backend";
 import { findLocalPaths, isLocalPath, resolveLocalPath } from "../../paths";
 import { CodeDialog, CodeExpandButton, useCodeDialog } from "../CodeExpand/CodeExpand";
 import { CopyButton } from "../CopyButton/CopyButton";
@@ -17,7 +21,7 @@ const rehype: [typeof rehypeHighlight, { detect: boolean; ignoreMissing: boolean
 
 const urlTransform = (url: string, key: string) => {
   if (key === "href" && (/^file:\/\//i.test(url) || isLocalPath(url) || /^[A-Za-z]:[\\/]/.test(url))) return url;
-  if (key === "src" && isSafeImageSrc(url)) return url.trim();
+  if (key === "src" && (isSafeImageSrc(url) || /^file:\/\//i.test(url) || /^[A-Za-z]:[\\/]/.test(url))) return url.trim();
   return defaultUrlTransform(url);
 };
 
@@ -79,7 +83,8 @@ function codeLanguage(children: ReactNode) {
   return /(?:^|\s)language-([\w+-]+)/.exec(child.props.className)?.[1] ?? null;
 }
 
-function CodePre({ children }: { children?: ReactNode }) {
+function CodePre({ children, cwd }: { children?: ReactNode; cwd?: string | null }) {
+  const paneId = useContext(TerminalPane);
   const ref = useRef<HTMLPreElement>(null);
   const dialog = useCodeDialog();
   const language = codeLanguage(children);
@@ -88,6 +93,10 @@ function CodePre({ children }: { children?: ReactNode }) {
     <div className="ui-md-code">
       <pre ref={ref}>{children}</pre>
       <div className="ui-code-actions">
+        {paneId && cwd && /^(sh|shell|bash|zsh|fish|powershell|ps1|pwsh|cmd|batch|bat)$/i.test(language ?? "") && (
+          <IconButton size="sm" label="发送到终端，确认后执行" icon={<SquareTerminal size={14} />}
+            onClick={() => openTerminal(paneId, cwd, false, getText().trimEnd())} />
+        )}
         <CodeExpandButton onClick={dialog.show} />
         <CopyButton label="复制代码" getText={getText} />
       </div>
@@ -119,8 +128,36 @@ function Link({ href, children, onLink }: { href?: string; children?: ReactNode;
   );
 }
 
+function LocalImage({ cwd, src, alt }: { cwd: string; src: string; alt: string }) {
+  const [data, setData] = useState<string | null>();
+  useEffect(() => {
+    let active = true;
+    try {
+      let path = src;
+      if (/^file:\/\//i.test(src)) {
+        const url = new URL(src);
+        if (url.host) throw new Error("非本地图片");
+        path = url.pathname.replace(/^\/([A-Za-z]:\/)/, "$1");
+      }
+      path = decodeURIComponent(path);
+      if (/^[\\/]{2}/.test(path) || !/\.(png|jpe?g|gif|webp)$/i.test(path)) throw new Error("不支持的图片路径");
+      backend.previewImage(cwd, path).catch(() => null).then((value) => {
+        if (active) setData(value);
+      });
+    } catch {
+      setData(null);
+    }
+    return () => { active = false; };
+  }, [cwd, src]);
+  return data ? (
+    <PreviewImage className="ui-markdown__thumb" src={data} alt={alt} />
+  ) : (
+    <span className="ui-markdown__img" title={src}>{alt}（{data === null ? "无法读取本地图片" : "加载中…"}）</span>
+  );
+}
+
 export const Markdown = memo(function Markdown({ children, className, basePath, onLink }: MarkdownProps) {
-  const components: Components = {
+  const components = useMemo<Components>(() => ({
     a: ({ href, children }) => (
       <Link
         href={href}
@@ -135,11 +172,13 @@ export const Markdown = memo(function Markdown({ children, className, basePath, 
     img: ({ src, alt }) =>
       isSafeImageSrc(src) ? (
         <PreviewImage className="ui-markdown__thumb" src={src.trim()} alt={alt || "图片"} />
+      ) : basePath && typeof src === "string" && src ? (
+        <LocalImage key={src} cwd={basePath} src={src} alt={alt || "图片"} />
       ) : (
         <span className="ui-markdown__img">[{alt || "图片"}]</span>
       ),
-    pre: ({ children }) => <CodePre>{children}</CodePre>,
-  };
+    pre: ({ children }) => <CodePre cwd={basePath}>{children}</CodePre>,
+  }), [basePath, onLink]);
   return (
     <div className={cx("ui-markdown", className)}>
       <ReactMarkdown

@@ -27,12 +27,23 @@ export interface ImageInput {
   data: string;
 }
 
+export interface WorktreeInfo {
+  trees: { path: string; branch: string }[];
+  branches: string[];
+  head: string;
+}
+
 export const backend = {
+  worktreeInfo: (project: string) => invoke<WorktreeInfo>("worktree_info", { project }),
+  checkWorktree: (project: string, path: string) => invoke<void>("check_worktree", { project, path }),
+  createWorktree: (project: string, branch: string, base: string | null) =>
+    invoke<string>("create_worktree", { project, branch, base }),
   bootstrap: () =>
     invoke<{ workspace: unknown; projects: Project[]; available: AgentId[] }>("bootstrap"),
   saveWorkspace: (workspace: unknown) => invoke<void>("save_workspace", { workspace }),
   addProject: (path: string) => invoke<Project>("add_project", { path }),
   removeProject: (path: string) => invoke<void>("remove_project", { path }),
+  previewImage: (cwd: string, path: string) => invoke<string | null>("preview_image", { cwd, path }),
   listProjectFiles: (cwd: string, query: string) => invoke<string[]>("list_project_files", { cwd, query }),
   defaults: (agent: AgentId) => invoke<SessionConfig>("agent_defaults", { agent }),
   listSessions: (agent: AgentId, cwd: string) => invoke<SessionSummary[]>("list_sessions", { agent, cwd }),
@@ -44,7 +55,9 @@ export const backend = {
   saveMcp: (servers: McpServer[]) => invoke<McpServer[]>("save_mcp", { servers }),
   mcpStatus: () => invoke<McpStatus[]>("mcp_status"),
   send: (agent: AgentId, id: string, text: string, images: ImageInput[]) =>
-    invoke<void>("send_prompt", { agent, id, text, images }),
+    invoke<string | null>("send_prompt", { agent, id, text, images }),
+  revertTurn: (agent: AgentId, id: string, turn: string) =>
+    invoke<void>("revert_turn", { agent, id, turn }),
   cancel: (agent: AgentId, id: string) => invoke<void>("cancel_prompt", { agent, id }),
   compact: (agent: AgentId, id: string) => invoke<void>("compact_session", { agent, id }),
   review: (agent: AgentId, id: string, instructions: string) => invoke<void>("review_session", { agent, id, instructions }),

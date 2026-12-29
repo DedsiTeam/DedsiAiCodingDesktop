@@ -988,7 +988,7 @@ impl AgentAdapter for AcpAdapter {
         Ok(OpenedSession { id: id.to_owned(), config, history, commands })
     }
 
-    async fn prompt(&self, id: &str, text: String, images: Vec<ImageInput>) -> Result<()> {
+    async fn prompt(&self, id: &str, text: String, images: Vec<ImageInput>) -> Result<Option<String>> {
         let conn = self.inner.connection().await?;
         self.inner.ensure_loaded(&conn, id).await?;
         {
@@ -1022,7 +1022,7 @@ impl AgentAdapter for AcpAdapter {
             };
             inner.emit(&sid, event);
         });
-        Ok(())
+        Ok(None)
     }
 
     async fn cancel(&self, id: &str) -> Result<()> {

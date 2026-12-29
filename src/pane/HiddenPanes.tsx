@@ -20,12 +20,11 @@ export function HiddenPanes() {
 
   return (
     <nav className="hidden-panes" aria-label="已隐藏的面板">
-      <span className="hidden-panes__label">已隐藏</span>
       <div className="hidden-panes__list">
         {hidden.map((p) => {
           const session = p.sessionId ? sessions[p.sessionId] : undefined;
           const status = session && session.status !== "idle" ? session.status : null;
-          const name = p.agent && p.projectPath ? `${projectName(p.projectPath)} · ${AGENTS[p.agent].name}` : "新面板";
+          const name = p.agent && p.projectPath ? `${projectName(p.worktreePath || p.projectPath)} · ${AGENTS[p.agent].name}` : "新面板";
           const detail = [name, session?.title, status && STATUS_LABEL[status]].filter(Boolean).join(" · ");
           return (
             <Button

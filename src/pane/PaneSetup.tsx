@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { Check, Folder, FolderOpen, Trash2 } from "lucide-react";
+import { useWorktree } from "./useWorktree";
 import { AGENT_LIST } from "../agents";
 import { backend } from "../backend";
 import { AgentMark } from "../components/Agent";
-import { sessionsFor, useStore } from "../store";
+import { useStore } from "../store";
 import type { AgentId, Pane, Project } from "../types";
 import { Button, ChoiceCard, ConfirmDialog, IconButton, Indicator, ListItem, SectionLabel } from "../ui";
 
@@ -18,6 +19,13 @@ export function PaneSetup({ pane, onDone, onCancel }: { pane: Pane; onDone: () =
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<Project | null>(null);
+
+  const { isolated, tree, canOpen, fields, resolve, reset } = useWorktree(path, pane.worktreePath, busy, setError);
+  const selectProject = (target: string | null) => {
+    if (target === path) return;
+    setPath(target);
+    reset(target === pane.projectPath ? pane.worktreePath || null : null);
+  };
 
   const run = async (task: () => Promise<void>) => {
     if (busy) return;
@@ -36,7 +44,7 @@ export function PaneSetup({ pane, onDone, onCancel }: { pane: Pane; onDone: () =
     run(async () => {
       if (!target.trim()) return;
       const project = await addProject(target);
-      setPath(project.path);
+      selectProject(project.path);
     });
 
   const browse = async () => {
@@ -46,7 +54,9 @@ export function PaneSetup({ pane, onDone, onCancel }: { pane: Pane; onDone: () =
 
   const open = (target: string) =>
     run(async () => {
-      await bindPane(pane.id, agent, target);
+      if (isolated && (!canOpen || target !== path)) return;
+      const cwd = await resolve();
+      await bindPane(pane.id, agent, target, cwd);
       onDone();
     });
 
@@ -67,7 +77,7 @@ export function PaneSetup({ pane, onDone, onCancel }: { pane: Pane; onDone: () =
                 disabled={!ok}
                 selected={agent === a.id && ok}
                 icon={<AgentMark agent={a.id} size={32} muted={agent !== a.id || !ok} />}
-                onClick={() => setAgent(a.id)}
+                onClick={() => !busy && setAgent(a.id)}
               />
             );
           })}
@@ -81,7 +91,9 @@ export function PaneSetup({ pane, onDone, onCancel }: { pane: Pane; onDone: () =
         </div>
         <div className="project-list">
           {projects.map((p) => {
-            const count = sessionsFor(sessions, agent, p.path).filter((s) => s.remoteId).length;
+            const count = Object.values(sessions).filter(
+              (s) => s.agent === agent && s.projectPath === p.path && s.remoteId,
+            ).length;
             return (
               <ListItem
                 key={p.path}
@@ -91,8 +103,8 @@ export function PaneSetup({ pane, onDone, onCancel }: { pane: Pane; onDone: () =
                 description={p.path}
                 tooltip={p.path}
                 selected={path === p.path}
-                onClick={() => setPath(p.path)}
-                onDoubleClick={() => ready && open(p.path)}
+                onClick={() => !busy && selectProject(p.path)}
+                onDoubleClick={() => ready && !isolated && open(p.path)}
                 extra={
                   <>
                     {count > 0 && <span className="count">{count} 个会话</span>}
@@ -123,7 +135,7 @@ export function PaneSetup({ pane, onDone, onCancel }: { pane: Pane; onDone: () =
             if (!target) return;
             void run(async () => {
               await removeProject(target.path);
-              if (path === target.path) setPath(null);
+              if (path === target.path) selectProject(null);
             });
           }}
           onCancel={() => setRemoving(null)}
@@ -131,21 +143,23 @@ export function PaneSetup({ pane, onDone, onCancel }: { pane: Pane; onDone: () =
           从列表中移除“<strong>{removing?.name}</strong>”吗？项目目录和会话文件会保留。正在使用该项目的面板会回到选择页。
         </ConfirmDialog>
 
+        {path && fields}
+
         {error && <p className="setup-error">{error}</p>}
 
         <div className="setup-footer">
           {onCancel && (
-            <Button variant="ghost" onClick={onCancel}>
+            <Button variant="ghost" disabled={busy} onClick={onCancel}>
               取消
             </Button>
           )}
           <Button
             variant="primary"
             icon={busy ? <Indicator variant="loading" /> : undefined}
-            disabled={!path || !ready || busy}
+            disabled={!path || !ready || busy || !canOpen}
             onClick={() => path && open(path)}
           >
-            打开
+            {isolated && !tree ? "创建并打开" : "打开"}
           </Button>
         </div>
       </div>

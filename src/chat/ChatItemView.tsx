@@ -88,6 +88,8 @@ export const ChatItemView = memo(function ChatItemView({ item, sessionId }: { it
           {item.text && <div className="bubble">{item.text}</div>}
         </div>
       );
+    case "generatedImage":
+      return <PreviewImage className="generated-image" src={item.src} alt="生成的图片" />;
     case "assistant":
       return (
         <div className="msg-assistant-block">

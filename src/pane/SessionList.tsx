@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { StatusDot } from "../components/Agent";
-import { sessionsFor, useStore } from "../store";
+import { paneCwd, sessionsFor, useStore } from "../store";
 import type { Pane, Session } from "../types";
-import { Button, ConfirmDialog, IconButton, Input, ListItem } from "../ui";
+import { Button, ConfirmDialog, IconButton, Input, ListItem, ResizeHandle } from "../ui";
 
 function ago(t: number) {
   if (!t) return "—";
@@ -108,24 +108,50 @@ function SessionRow({ session, selected, onOpen }: { session: Session; selected:
 
 export function SessionList({ pane }: { pane: Pane }) {
   const sessions = useStore((s) => s.sessions);
-  const { newSession, openSession } = useStore.getState();
-  const list = sessionsFor(sessions, pane.agent!, pane.projectPath!);
+  const { newSession, openSession, updatePane } = useStore.getState();
+  const sidebar = useRef<HTMLElement>(null);
+  const [available, setAvailable] = useState(0);
+  useLayoutEffect(() => {
+    const body = sidebar.current?.parentElement;
+    if (!body) return;
+    const measure = () => setAvailable(body.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(body);
+    return () => observer.disconnect();
+  }, []);
+
+  const min = 124;
+  const max = Math.max(min, Math.min(480, Math.floor(available * 0.5), available - 220));
+  const auto = available <= 480 ? min : Math.min(200, Math.round(available * 0.27));
+  const width = Math.max(min, Math.min(max, pane.sidebarWidth ?? auto));
+  const list = sessionsFor(sessions, pane.agent!, pane.projectPath!, paneCwd(pane));
 
   return (
-    <aside className="session-list">
-      <Button block icon={<Plus size={14} />} onClick={() => newSession(pane.id)}>
-        新建会话
-      </Button>
-      <div className="session-items">
-        {list.map((s) => (
-          <SessionRow
-            key={s.id}
-            session={s}
-            selected={s.id === pane.sessionId}
-            onOpen={() => openSession(pane.id, s.id)}
-          />
-        ))}
-      </div>
-    </aside>
+    <>
+      <aside ref={sidebar} className="session-list" style={{ width }}>
+        <Button block icon={<Plus size={14} />} onClick={() => newSession(pane.id)}>
+          新建会话
+        </Button>
+        <div className="session-items">
+          {list.map((s) => (
+            <SessionRow
+              key={s.id}
+              session={s}
+              selected={s.id === pane.sessionId}
+              onOpen={() => openSession(pane.id, s.id)}
+            />
+          ))}
+        </div>
+      </aside>
+      <ResizeHandle
+        label="调整会话列表宽度"
+        value={width}
+        min={min}
+        max={max}
+        onChange={(sidebarWidth) => updatePane(pane.id, { sidebarWidth })}
+        onReset={() => updatePane(pane.id, { sidebarWidth: undefined })}
+      />
+    </>
   );
 }

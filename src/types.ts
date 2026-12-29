@@ -92,6 +92,7 @@ export type ToolKind = "read" | "edit" | "run" | "search" | "other";
 
 export type ChatItem =
   | { id: string; kind: "user"; text: string; images: string[]; messageId?: string }
+  | { id: string; kind: "generatedImage"; src: string }
   | { id: string; kind: "assistant"; text: string; streaming?: boolean }
   | { id: string; kind: "thought"; text: string; streaming?: boolean }
   | {
@@ -148,6 +149,8 @@ export interface Session {
   commands: SlashCommand[];
   /** Runtime-only messages waiting for the current turn to finish. */
   queued: QueuedMessage[];
+  activePrompt?: string;
+  recalling?: boolean;
 }
 
 export interface QuotaWindow {
@@ -182,16 +185,16 @@ export interface Pane {
   /** Kept so older saved panes still load. Panes now use projectPath directly. */
   worktreePath?: string | null;
   sessionId: string | null;
-  width: number;
-  /** False while the pane still uses the default half-window width. */
-  customWidth?: boolean;
   sidebarOpen: boolean;
+  sidebarWidth?: number;
+  terminalHeight?: number;
   /** Hidden panes keep their place and session, which keeps running in the background. */
   hidden?: boolean;
 }
 
 export type AgentEvent =
   | { type: "userMessage"; text: string; image: string | null; messageId: string | null }
+  | { type: "generatedImage"; id: string; src: string | null }
   | { type: "text"; text: string }
   | { type: "thought"; text: string }
   | {

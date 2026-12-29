@@ -146,6 +146,7 @@ pub struct PermissionOption {
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum AgentEvent {
     UserMessage { text: String, image: Option<String>, message_id: Option<String> },
+    GeneratedImage { id: String, src: Option<String> },
     Text { text: String },
     Thought { text: String },
     Tool {
@@ -212,7 +213,10 @@ pub trait AgentAdapter: Send + Sync {
     async fn list_sessions(&self, cwd: &str) -> Result<Vec<SessionSummary>>;
     async fn create_session(&self, cwd: &str, project: &str) -> Result<OpenedSession>;
     async fn load_session(&self, id: &str, cwd: &str, project: &str) -> Result<OpenedSession>;
-    async fn prompt(&self, id: &str, text: String, images: Vec<ImageInput>) -> Result<()>;
+    async fn prompt(&self, id: &str, text: String, images: Vec<ImageInput>) -> Result<Option<String>>;
+    async fn revert_turn(&self, _id: &str, _turn: &str) -> Result<()> {
+        anyhow::bail!("当前 Agent 不支持撤回历史记录")
+    }
     async fn cancel(&self, id: &str) -> Result<()>;
     async fn respond_permission(&self, request_id: &str, option_id: &str) -> Result<()>;
     async fn respond_interaction(&self, request_id: &str, reply: InteractionReply) -> Result<()>;

@@ -68,7 +68,7 @@ export function Dropdown({ items, trigger, label, placement = "bottom", align = 
 
     const list = enabledItems();
     (list.find((el) => el.getAttribute("aria-checked") === "true") ?? list[0])?.focus({ preventScroll: true });
-  }, [open, placement, align]);
+  }, [open, placement, align, items.length]);
 
   useEffect(() => {
     if (!open) return;

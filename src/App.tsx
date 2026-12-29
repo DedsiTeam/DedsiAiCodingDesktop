@@ -1,19 +1,18 @@
-import { Fragment, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Eye, Plus } from "lucide-react";
 import { StatusDot } from "./components/Agent";
 import { LayoutMenu } from "./LayoutMenu";
 import { McpPanel } from "./McpPanel";
-import { defaultPaneWidth } from "./agents";
 import logo from "./assets/logo.png";
 import { HiddenPanes } from "./pane/HiddenPanes";
 import { PaneView } from "./pane/PaneView";
 import { QuotaPanel } from "./QuotaPanel";
-import { useStore } from "./store";
-import { Avatar, Badge, Button, EmptyState, ResizeHandle, Surface, Toast, cx } from "./ui";
+import { paneCwd, useStore } from "./store";
+import { closeTerminals, toggleTerminal, useDocks } from "./terminal/state";
+import { Avatar, Badge, Button, EmptyState, Surface, Toast, cx } from "./ui";
 
 const closeError = () => useStore.getState().setError(null);
 
-const MIN_WIDTH = 360;
 const GAP = 12;
 
 export default function App() {
@@ -23,25 +22,10 @@ export default function App() {
   const sessions = useStore((s) => s.sessions);
   const maximized = useStore((s) => s.maximized);
   const layout = useStore((s) => s.layout);
-  const { addPane, showPanes, updatePane, movePane, focusSession, setLayout } = useStore.getState();
+  const { addPane, showPanes, movePane, focusSession, setLayout } = useStore.getState();
 
   const rowRef = useRef<HTMLDivElement>(null);
-  const [resizing, setResizing] = useState(false);
   const [dragging, setDragging] = useState<string | null>(null);
-  const [settling, setSettling] = useState(false);
-  const settleTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-
-  const resetWidths = () => {
-    setSettling(true);
-    useStore.getState().equalize();
-    rowRef.current?.scrollTo({ left: 0, behavior: "smooth" });
-    clearTimeout(settleTimer.current);
-    settleTimer.current = setTimeout(() => setSettling(false), 320);
-  };
-  useEffect(() => () => clearTimeout(settleTimer.current), []);
-
-  const isDefault = !maximized && panes.every((p) => !p.customWidth);
-
   const all = Object.values(sessions);
   const running = all.filter((s) => s.status === "running");
   const waiting = all.filter((s) => s.status === "waiting");
@@ -59,6 +43,58 @@ export default function App() {
   useEffect(() => {
     rowRef.current?.scrollTo({ left: 0, top: 0 });
   }, [layout]);
+
+  useEffect(() => {
+    if (!maximized) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || event.repeat) return;
+      if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]')) return;
+      event.preventDefault();
+      const store = useStore.getState();
+      if (store.maximized === maximized) store.toggleMaximize(maximized);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      rowRef.current?.querySelector<HTMLElement>(`[data-pane="${CSS.escape(maximized)}"]`)
+        ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    };
+  }, [maximized]);
+
+  useEffect(() => {
+    let lastPane: string | undefined;
+    const remember = (e: Event) => {
+      const id = (e.target as Element)?.closest?.<HTMLElement>("[data-pane]")?.dataset.pane;
+      if (id) lastPane = id;
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.ctrlKey || e.code !== "Backquote" || e.repeat || e.isComposing) return;
+      if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]')) return;
+      const row = rowRef.current;
+      const visible = Array.from(row?.querySelectorAll<HTMLElement>("[data-pane][data-session]") ?? []);
+      const target = visible.find((el) => el.dataset.pane === lastPane) ?? visible[0];
+      const pane = useStore.getState().panes.find((p) => p.id === target?.dataset.pane);
+      if (!pane || !target?.querySelector(".pane-workspace")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      toggleTerminal(pane.id, paneCwd(pane));
+    };
+    document.addEventListener("focusin", remember);
+    document.addEventListener("pointerdown", remember);
+    document.addEventListener("keydown", onKey, true);
+    const unsubscribe = useStore.subscribe((state, prev) => {
+      if (state.panes === prev.panes) return;
+      for (const id of Object.keys(useDocks.getState())) {
+        if (!state.panes.some((p) => p.id === id)) closeTerminals(id);
+      }
+    });
+    return () => {
+      document.removeEventListener("focusin", remember);
+      document.removeEventListener("pointerdown", remember);
+      document.removeEventListener("keydown", onKey, true);
+      unsubscribe();
+    };
+  }, []);
 
   const startDrag = (id: string, e: ReactPointerEvent<HTMLElement>) => {
     if (e.button !== 0 || maximized) return;
@@ -118,7 +154,7 @@ export default function App() {
   );
 
   return (
-    <div className={cx("app", resizing && "is-resizing", dragging && "is-dragging", settling && "is-settling")}>
+    <div className={cx("app", maximized && "is-fullscreen", dragging && "is-dragging")}>
       <header className="topbar">
         <div className="brand">
           <Avatar text="D" src={logo} size={28} />
@@ -146,7 +182,7 @@ export default function App() {
         </div>
         <div className="topbar-actions">
           <McpPanel />
-          <LayoutMenu layout={layout} onChange={setLayout} onReset={resetWidths} isDefault={isDefault} />
+          <LayoutMenu layout={layout} onChange={setLayout} />
           {newPaneButton}
         </div>
       </header>
@@ -180,28 +216,16 @@ export default function App() {
       ) : (
         <main className={`pane-row layout-${mode}`} ref={rowRef}>
           {visible.map((pane) => (
-            <Fragment key={pane.id}>
-              <PaneView
-                pane={pane}
-                fixedWidth={mode === "row"}
-                dragging={dragging === pane.id}
-                onDragStart={(e) => startDrag(pane.id, e)}
-              />
-              {mode === "row" && (
-                <ResizeHandle
-                  label="调整面板宽度"
-                  value={pane.customWidth ? pane.width : defaultPaneWidth()}
-                  min={MIN_WIDTH}
-                  onChange={(width) => updatePane(pane.id, { width, customWidth: true })}
-                  onReset={() => updatePane(pane.id, { customWidth: false })}
-                  onActiveChange={setResizing}
-                />
-              )}
-            </Fragment>
+            <PaneView
+              key={pane.id}
+              pane={pane}
+              dragging={dragging === pane.id}
+              onDragStart={(e) => startDrag(pane.id, e)}
+            />
           ))}
         </main>
       )}
-      {ready && <HiddenPanes />}
+      {ready && !maximized && <HiddenPanes />}
       <Toast message={error} onClose={closeError} />
     </div>
   );

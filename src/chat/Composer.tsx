@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowUp, Brain, Cpu, ImagePlus, ShieldCheck, SlidersHorizontal, Square, X } from "lucide-react";
+import { ArrowUp, Brain, Cpu, ImagePlus, ShieldCheck, SlidersHorizontal, Square, Undo2, X } from "lucide-react";
 import { AGENTS, sessionCwd } from "../agents";
 import { backend } from "../backend";
 import { composerDrafts as drafts, useStore } from "../store";
 import type { Choice, Session } from "../types";
 import { IconButton, PreviewImage, Select, Surface, Textarea } from "../ui";
+import { DraftWorktree } from "./DraftWorktree";
 import { applyMention, mentionParts, parseMention } from "./mention";
 import {
   agentCommand,
@@ -37,10 +38,11 @@ const queuedPreview = (text: string, images: string[]) => {
   return images.length ? "图片" : "";
 };
 
-export function Composer({ session, onSend }: { session: Session; onSend: (text: string, images: string[]) => void }) {
-  const { stop, sendQueued, removeQueued, setModel, setMode, setEffort, setPermission, setError } = useStore.getState();
+export function Composer({ session, paneId, onSend }: { paneId: string; session: Session; onSend: (text: string, images: string[]) => void }) {
+  const { stop, recall, sendQueued, removeQueued, setModel, setMode, setEffort, setPermission, setError } = useStore.getState();
   const agent = AGENTS[session.agent];
   const { config } = session;
+  const [switchingTree, setSwitchingTree] = useState(false);
   const [text, setText] = useState(() => drafts.get(session.id)?.text ?? "");
   const [images, setImages] = useState<string[]>(() => drafts.get(session.id)?.images ?? []);
   const [caret, setCaret] = useState(() => (drafts.get(session.id)?.text ?? "").length);
@@ -56,6 +58,34 @@ export function Composer({ session, onSend }: { session: Session; onSend: (text:
   const menuRef = useRef<HTMLDivElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const mentionSeq = useRef(0);
+
+  useEffect(() => {
+    const insert = (event: Event) => {
+      const detail = (event as CustomEvent<{ paneId: string; text: string }>).detail;
+      if (detail.paneId !== paneId) return;
+      setText((current) => current ? current + "\n\n" + detail.text : detail.text);
+      requestAnimationFrame(() => {
+        const field = wrapRef.current?.querySelector("textarea");
+        if (!field) return;
+        field.focus();
+        field.setSelectionRange(field.value.length, field.value.length);
+        setCaret(field.value.length);
+      });
+    };
+    window.addEventListener("terminal-selection", insert);
+    return () => window.removeEventListener("terminal-selection", insert);
+  }, [paneId]);
+
+  const restore = (item: { text: string; images: string[] }) => {
+    setText((current) => [item.text, current].filter(Boolean).join("\n\n"));
+    setImages((current) => [...item.images, ...current]);
+    requestAnimationFrame(() => {
+      const field = wrapRef.current?.querySelector("textarea");
+      field?.focus();
+      field?.setSelectionRange(item.text.length, item.text.length);
+      setCaret(item.text.length);
+    });
+  };
 
   const busy = session.status === "running" || session.status === "waiting";
   const hasDraft = text.trim().length > 0 || images.length > 0;
@@ -156,8 +186,7 @@ export function Composer({ session, onSend }: { session: Session; onSend: (text:
       return;
     }
     if (name === "new") {
-      const pane = store.panes.find((item) => item.sessionId === session.id && !item.hidden);
-      if (pane) store.newSession(pane.id);
+      store.newSession(paneId);
       clear();
       return;
     }
@@ -251,6 +280,7 @@ export function Composer({ session, onSend }: { session: Session; onSend: (text:
   };
 
   const submit = () => {
+    if (switchingTree || session.recalling) return;
     if (menuOpen) {
       acceptMenu();
       return;
@@ -296,13 +326,31 @@ export function Composer({ session, onSend }: { session: Session; onSend: (text:
         addFiles(e.dataTransfer.files);
       }}
     >
-      <Surface className="composer">
+      <Surface
+        className="composer"
+        onPointerMove={({ currentTarget, clientX, clientY, pointerType }) => {
+          if (pointerType !== "mouse") return;
+          const rect = currentTarget.getBoundingClientRect();
+          currentTarget.style.setProperty("--glint", `${clientX - rect.left}px ${clientY - rect.top}px`);
+        }}
+        onPointerLeave={({ currentTarget }) => currentTarget.style.removeProperty("--glint")}
+      >
         {queued.length > 0 && (
           <div className="queued">
             <div className="queued-label">排队中</div>
             {queued.map((item) => (
               <div className="queued-item" key={item.id}>
                 <div className="queued-preview">{queuedPreview(item.text, item.images)}</div>
+                <IconButton
+                  size="xs"
+                  round
+                  label="撤回到输入框"
+                  icon={<Undo2 size={12} />}
+                  onClick={() => {
+                    removeQueued(session.id, item.id);
+                    restore(item);
+                  }}
+                />
                 <IconButton
                   className="queued-remove"
                   size="xs"
@@ -506,9 +554,27 @@ export function Composer({ session, onSend }: { session: Session; onSend: (text:
             />
           )}
           <div className="spacer" />
+          {session.loaded && !session.remoteId && session.status === "idle" && (
+            <DraftWorktree paneId={paneId} session={session} busy={switchingTree} setBusy={setSwitchingTree} />
+          )}
           {busy ? (
             <>
-              {canSubmit && (
+              {session.activePrompt && (
+                <IconButton
+                  round
+                  label={session.recalling ? "正在撤回…" : session.agent === "codex"
+                    ? "撤回本轮并重新编辑（不还原文件）" : "停止并重新编辑（保留历史记录）"}
+                  icon={<Undo2 size={16} />}
+                  disabled={session.recalling}
+                  onClick={() => {
+                    const item = session.items.find((it) => it.id === session.activePrompt);
+                    if (item?.kind !== "user") return;
+                    recall(session.id, item.id);
+                    restore(item);
+                  }}
+                />
+              )}
+              {canSubmit && !session.recalling && (
                 <IconButton
                   className="send-btn"
                   variant="primary"
@@ -522,6 +588,7 @@ export function Composer({ session, onSend }: { session: Session; onSend: (text:
                 className="send-btn"
                 variant="primary"
                 round
+                disabled={session.recalling}
                 label="停止"
                 icon={<Square size={11} fill="currentColor" />}
                 onClick={() => stop(session.id)}
@@ -534,7 +601,7 @@ export function Composer({ session, onSend }: { session: Session; onSend: (text:
               round
               label={canSendQueued ? "发送排队" : "发送"}
               icon={<ArrowUp size={16} />}
-              disabled={!canSend && !menuOpen && !mentionOpen}
+              disabled={switchingTree || (!canSend && !menuOpen && !mentionOpen)}
               onClick={submit}
             />
           )}

@@ -41,6 +41,13 @@ export function applyEvent(items: ChatItem[], e: AgentEvent, live: boolean): Cha
         messageId: e.messageId ?? undefined,
       });
     }
+    case "generatedImage": {
+      const id = `image:${e.id}`;
+      if (items.some((it) => it.id === id)) return items;
+      return append(items, e.src
+        ? { id, kind: "generatedImage", src: e.src }
+        : { id, kind: "notice", text: "无法读取生成的图片，请检查生成结果或原图文件。", error: true });
+    }
     case "text":
     case "thought": {
       const kind = e.type === "text" ? "assistant" : "thought";

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { ListTree } from "lucide-react";
-import { AGENTS, projectName } from "../agents";
+import { AGENTS, projectName, sessionCwd } from "../agents";
 import { AgentMark } from "../components/Agent";
 import { useStore } from "../store";
 import { isInteraction, type ChatItem, type Session } from "../types";
@@ -52,7 +52,7 @@ function ProcessGroup({ items, sessionId }: { items: ChatItem[]; sessionId: stri
   );
 }
 
-export function Chat({ session }: { session: Session }) {
+export function Chat({ session, paneId }: { session: Session; paneId: string }) {
   const { send, loadSession } = useStore.getState();
   const scrollRef = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
@@ -69,8 +69,9 @@ export function Chat({ session }: { session: Session }) {
       if (stick.current) el.scrollTop = el.scrollHeight;
     });
     ro.observe(el);
+    if (el.firstElementChild) ro.observe(el.firstElementChild);
     return () => ro.disconnect();
-  }, []);
+  }, [session.loaded, session.items.length > 0]);
 
   const onScroll = () => {
     const el = scrollRef.current;
@@ -111,7 +112,7 @@ export function Chat({ session }: { session: Session }) {
             <EmptyState
               icon={<AgentMark agent={session.agent} size={40} />}
               title={AGENTS[session.agent].name}
-              description={`在 ${projectName(session.projectPath)} 中开始新会话`}
+              description={`在 ${projectName(sessionCwd(session))} 中开始新会话`}
             />
           </div>
         ) : (
@@ -132,7 +133,7 @@ export function Chat({ session }: { session: Session }) {
           </div>
         )}
       </div>
-      <Composer session={session} onSend={submit} />
+      <Composer paneId={paneId} session={session} onSend={submit} />
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { ChevronDown, Columns2, Columns3, GalleryHorizontal, Rows2 } from "lucide-react";
+import { ChevronDown, Columns2, GalleryHorizontal, Rows2 } from "lucide-react";
 import type { LayoutMode } from "./types";
 import { Button, Dropdown, type DropdownEntry } from "./ui";
 
@@ -11,13 +11,9 @@ const LAYOUTS: { id: LayoutMode; label: string; hint: string; Icon: typeof Colum
 export function LayoutMenu({
   layout,
   onChange,
-  onReset,
-  isDefault,
 }: {
   layout: LayoutMode;
   onChange: (layout: LayoutMode) => void;
-  onReset: () => void;
-  isDefault: boolean;
 }) {
   const current = LAYOUTS.find((l) => l.id === layout)!;
   const items: DropdownEntry[] = LAYOUTS.map(({ id, label, hint, Icon }) => ({
@@ -28,16 +24,6 @@ export function LayoutMenu({
     checked: id === layout,
     onSelect: () => onChange(id),
   }));
-  if (layout === "row") {
-    items.push("separator", {
-      key: "reset",
-      label: "恢复默认宽度",
-      icon: <Columns3 size={16} />,
-      disabled: isDefault,
-      onSelect: onReset,
-    });
-  }
-
   return (
     <Dropdown
       label="布局"

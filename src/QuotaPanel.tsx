@@ -147,19 +147,20 @@ export function QuotaPanel() {
       label="订阅与额度"
       width={columns * 300 + 40}
       trigger={(props) => (
-        <div className="quota-trigger">
-          <Button {...props} icon={<Gauge size={15} />}>
-            订阅与额度
-          </Button>
-          <Button
-            className="quota-refresh"
-            aria-label="同步额度"
-            title="同步额度"
-            disabled={loading}
-            icon={<RefreshCw size={15} className={loading ? "spinning" : undefined} />}
-            onClick={refresh}
-          />
-        </div>
+        <Button
+          {...props}
+          className="quota-trigger"
+          title="悬停查看，点击同步额度"
+          aria-busy={loading}
+          icon={<Gauge size={15} />}
+          suffix={<RefreshCw size={13} className={loading ? "spinning" : undefined} />}
+          onClick={() => {
+            props.onClick();
+            if (!loading) refresh();
+          }}
+        >
+          订阅与额度
+        </Button>
       )}
     >
       <div className="quota-grid" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>

@@ -608,6 +608,13 @@ fn reasoning_text(item: &Value) -> String {
 
 fn special_item(item: &Value, started: bool) -> Option<AgentEvent> {
     let id = item["id"].as_str()?.to_owned();
+    if item["type"] == "imageGeneration" {
+        if started { return None; }
+        return Some(AgentEvent::GeneratedImage {
+            id,
+            src: crate::images::generated(item["result"].as_str(), item["savedPath"].as_str()),
+        });
+    }
     let (title, input) = match item["type"].as_str()? {
         "contextCompaction" => ("压缩上下文", "压缩当前会话"),
         "enteredReviewMode" => ("代码审查", item["review"].as_str().unwrap_or("审查当前改动")),
@@ -868,7 +875,7 @@ impl AgentAdapter for CodexAdapter {
         self.inner.resume(id, cwd, project).await
     }
 
-    async fn prompt(&self, id: &str, text: String, images: Vec<ImageInput>) -> Result<()> {
+    async fn prompt(&self, id: &str, text: String, images: Vec<ImageInput>) -> Result<Option<String>> {
         let config = self.inner.ensure(id, None).await?;
         let rpc = self.inner.rpc().await?;
         let mut input = Vec::new();
@@ -902,6 +909,20 @@ impl AgentAdapter for CodexAdapter {
                 live.turn_id = Some(turn.to_owned());
             }
         }
+        Ok(text_of(&started["turn"]["id"]))
+    }
+
+    async fn revert_turn(&self, id: &str, turn: &str) -> Result<()> {
+        let rpc = self.inner.rpc().await?;
+        // Reverting also removes later turns. Only allow the exact latest prompt.
+        let page = rpc.request("thread/turns/list", json!({
+            "threadId": id, "limit": 1, "sortDirection": "desc", "itemsView": "notLoaded"
+        })).await?;
+        let last = &page["data"][0];
+        if last["id"].as_str() != Some(turn) || last["status"] == "inProgress" {
+            bail!("会话状态已变化，已保留历史记录");
+        }
+        rpc.request("thread/revert", json!({ "threadId": id, "beforeTurnId": turn })).await?;
         Ok(())
     }
 
@@ -1049,5 +1070,21 @@ impl AgentAdapter for CodexAdapter {
         if let Some(rpc) = self.inner.live.lock().unwrap().take() {
             rpc.kill();
         }
+    }
+}
+
+#[cfg(test)]
+mod image_tests {
+    use super::*;
+
+    #[test]
+    fn generated_image_is_preserved_live_and_in_history() {
+        let item = json!({"type":"imageGeneration","id":"test","status":"completed","result":"iVBORw0KGgo="});
+        assert!(special_item(&item, true).is_none());
+        let live = special_item(&item, false).unwrap();
+        let history = history_of(&json!({"turns":[{"items":[item]}]}));
+        let expected = json!({"type":"generatedImage","id":"test","src":"data:image/png;base64,iVBORw0KGgo="});
+        assert_eq!(serde_json::to_value(live).unwrap(), expected);
+        assert_eq!(serde_json::to_value(history).unwrap(), json!([expected]));
     }
 }

@@ -18,6 +18,7 @@ export function ResizeHandle({ label, value, min, max = Infinity, onChange, onRe
   const start = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
     e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
     const scroller = e.currentTarget.parentElement;
     const pane = e.currentTarget.previousElementSibling;
     const startWidth = pane instanceof HTMLElement ? pane.getBoundingClientRect().width : value;
@@ -50,6 +51,17 @@ export function ResizeHandle({ label, value, min, max = Infinity, onChange, onRe
       aria-label={label}
       aria-valuenow={value}
       aria-valuemin={min}
+      aria-valuemax={Number.isFinite(max) ? max : undefined}
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+          e.preventDefault();
+          const delta = e.key === "ArrowLeft" ? -10 : 10;
+          onChange(Math.min(max, Math.max(min, value + delta)));
+        } else if (e.key === "Enter") {
+          onReset?.();
+        }
+      }}
       title={onReset ? "拖动调整宽度，双击恢复默认宽度" : "拖动调整宽度"}
       onPointerDown={start}
       onDoubleClick={onReset}

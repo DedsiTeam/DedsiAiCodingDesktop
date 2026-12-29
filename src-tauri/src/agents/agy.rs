@@ -598,7 +598,7 @@ impl AgentAdapter for AgyAdapter {
         result
     }
 
-    async fn prompt(&self, id: &str, text: String, images: Vec<ImageInput>) -> Result<()> {
+    async fn prompt(&self, id: &str, text: String, images: Vec<ImageInput>) -> Result<Option<String>> {
         self.session(id)?.prompt(id, text, images).await
     }
 

@@ -1,11 +1,14 @@
 mod agents;
 mod files;
+mod images;
 #[cfg(target_os = "macos")]
 mod macos;
 mod mcp;
 mod quota;
 mod storage;
 mod tray;
+mod terminal;
+mod worktree;
 
 use agents::acp::AcpAdapter;
 use agents::*;
@@ -157,8 +160,13 @@ async fn send_prompt(
     id: String,
     text: String,
     images: Vec<ImageInput>,
-) -> CmdResult<()> {
+) -> CmdResult<Option<String>> {
     state.agent(&agent)?.prompt(&id, text, images).await.map_err(err)
+}
+
+#[tauri::command]
+async fn revert_turn(state: State<'_, AppState>, agent: String, id: String, turn: String) -> CmdResult<()> {
+    state.agent(&agent)?.revert_turn(&id, &turn).await.map_err(err)
 }
 
 #[tauri::command]
@@ -359,6 +367,13 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _, _| tray::show_main(app)))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
+        .manage(terminal::Terminals::default())
+        .on_page_load(|webview, payload| {
+            // A reloaded page cannot reuse the old IPC channels.
+            if webview.label() == "main" && matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
+                webview.state::<terminal::Terminals>().shutdown();
+            }
+        })
         .setup(|app| {
             let dir = match std::env::var_os("DEDSI_DATA_DIR") {
                 Some(d) => d.into(),
@@ -404,10 +419,19 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             bootstrap,
+            terminal::terminal_open,
+            terminal::terminal_write,
+            terminal::terminal_resize,
+            terminal::terminal_ack,
+            terminal::terminal_close,
             save_workspace,
+            worktree::worktree_info,
+            worktree::check_worktree,
+            worktree::create_worktree,
             add_project,
             remove_project,
             list_project_files,
+            images::preview_image,
             agent_defaults,
             list_sessions,
             create_session,
@@ -417,6 +441,7 @@ pub fn run() {
             mcp_status,
             send_prompt,
             cancel_prompt,
+            revert_turn,
             compact_session,
             review_session,
             respond_permission,
@@ -443,6 +468,7 @@ pub fn run() {
                     }
                 }
                 RunEvent::WindowEvent { event: tauri::WindowEvent::Destroyed, .. } => {
+                    app.state::<terminal::Terminals>().shutdown();
                     for agent in app.state::<AppState>().agents.values() {
                         agent.shutdown();
                     }
@@ -452,6 +478,7 @@ pub fn run() {
                 #[cfg(target_os = "macos")]
                 RunEvent::Reopen { .. } => tray::show_main(app),
                 RunEvent::Exit => {
+                    app.state::<terminal::Terminals>().shutdown();
                     for agent in app.state::<AppState>().agents.values() {
                         agent.shutdown();
                     }

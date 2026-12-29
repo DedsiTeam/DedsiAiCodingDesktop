@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { LEGACY_PANE_WIDTH, sessionCwd, uid } from "./agents";
+import { sessionCwd, uid } from "./agents";
 import { backend, toImageInput, type SessionEvent } from "./backend";
 import { applyEvent, settle } from "./chat/transcript";
 import { notifySession } from "./notify";
@@ -41,13 +41,13 @@ interface State {
   showPanes: (ids?: string[]) => void;
   updatePane: (id: string, patch: Partial<Pane>) => void;
   movePane: (id: string, toIndex: number) => void;
-  equalize: () => void;
   toggleMaximize: (id: string) => void;
 
-  bindPane: (paneId: string, agent: AgentId, projectPath: string) => Promise<void>;
+  bindPane: (paneId: string, agent: AgentId, projectPath: string, worktreePath?: string | null) => Promise<void>;
   addProject: (path: string) => Promise<Project>;
   removeProject: (path: string) => Promise<void>;
   newSession: (paneId: string) => void;
+  setDraftWorktree: (paneId: string, id: string, path: string | null) => Promise<void>;
   openSession: (paneId: string, sessionId: string) => void;
   focusSession: (sessionId: string) => void;
   loadSession: (id: string) => Promise<void>;
@@ -61,6 +61,7 @@ interface State {
   send: (id: string, text: string, images: string[]) => Promise<void>;
   sendQueued: (id: string) => void;
   removeQueued: (sessionId: string, queuedId: string) => void;
+  recall: (id: string, promptId: string) => void;
   stop: (id: string) => Promise<void>;
   noteSession: (id: string, text: string, error?: boolean) => void;
   runAgentAction: (id: string, action: "compact" | "review", argument?: string) => Promise<void>;
@@ -93,13 +94,14 @@ function draftEfforts(config: SessionConfig, model: string): Partial<SessionConf
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 const samePath = (a: string, b: string) =>
+  a.startsWith("/") ? a === b :
   a.replace(/\//g, "\\").replace(/\\+$/, "").toLowerCase() === b.replace(/\//g, "\\").replace(/\\+$/, "").toLowerCase();
 
-const paneCwd = (pane: Pick<Pane, "projectPath">) => pane.projectPath || "";
+export const paneCwd = (pane: Pane) => pane.worktreePath || pane.projectPath || "";
 
-export function sessionsFor(sessions: Record<string, Session>, agent: AgentId, projectPath: string) {
+export function sessionsFor(sessions: Record<string, Session>, agent: AgentId, projectPath: string, cwd = projectPath) {
   return Object.values(sessions)
-    .filter((s) => s.agent === agent && s.projectPath === projectPath && samePath(sessionCwd(s), projectPath))
+    .filter((s) => s.agent === agent && s.projectPath === projectPath && samePath(sessionCwd(s), cwd))
     .sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
@@ -245,6 +247,36 @@ export const useStore = create<State>((set, get) => {
     void get().send(id, next.text, next.images);
   };
 
+  // turnEnd can arrive before send_prompt returns its remote turn ID.
+  const dispatched = new Map<string, { sent: Promise<string | null>; timer?: ReturnType<typeof setTimeout> }>();
+  const clearDispatch = (prompt: string) => {
+    clearTimeout(dispatched.get(prompt)?.timer);
+    dispatched.delete(prompt);
+  };
+  const finishRecall = async (s: Session) => {
+    const prompt = s.activePrompt!;
+    const sent = dispatched.get(prompt)?.sent;
+    clearDispatch(prompt);
+    let warning: string | undefined;
+    try {
+      if (sent) {
+        const turn = await sent;
+        if (turn && s.remoteId) await backend.revertTurn(s.agent, s.remoteId, turn);
+        else warning = "消息已放回输入框，当前 Agent 保留了对话记录";
+      }
+    } catch (e) {
+      warning = "消息已放回输入框，撤回历史记录失败：" + message(e);
+    }
+    patchSession(s.id, (cur) => {
+      if (cur.activePrompt !== prompt) return {};
+      const index = cur.items.findIndex((it) => it.id === prompt);
+      const items = warning || index < 0 ? settle(cur.items) : cur.items.slice(0, index);
+      if (warning) items.push({ id: uid("n"), kind: "notice", text: warning });
+      const title = !items.length && !cur.renamed ? "新会话" : cur.title;
+      return { items, title, status: "idle", activePrompt: undefined, recalling: false };
+    });
+  };
+
   const handleEvents = (batch: (SessionEvent & { seq: number })[]) => {
     const flushIds: string[] = [];
     set((st) => {
@@ -267,11 +299,17 @@ export const useStore = create<State>((set, get) => {
             sessions[id] = { ...s, commands: event.commands };
             break;
           case "turnEnd": {
+            if (s.recalling && s.activePrompt) {
+              sessions[id] = { ...s, items: settle(s.items), status: "running" };
+              if (dispatched.has(s.activePrompt)) void finishRecall(s);
+              break;
+            }
+            if (s.activePrompt) clearDispatch(s.activePrompt);
             const items = settle(s.items);
             const notice = event.error ?? STOP_NOTICE[event.stopReason];
             if (notice) items.push({ id: uid("n"), kind: "notice", text: notice, error: !!event.error });
             const visible = st.panes.some((p) => p.sessionId === id && !p.hidden);
-            const next = { ...s, items, status: visible ? "idle" : "done", updatedAt: Date.now() } as Session;
+            const next = { ...s, items, activePrompt: undefined, status: visible ? "idle" : "done", updatedAt: Date.now() } as Session;
             sessions[id] = next;
             if (s.status === "running" || s.status === "waiting") {
               const kind = event.error ? "failed" : event.stopReason === "cancelled" ? "stopped" : "done";
@@ -352,8 +390,7 @@ export const useStore = create<State>((set, get) => {
           panes: panes.map((p) => ({
             ...p,
             sessionId: null,
-            worktreePath: null,
-            customWidth: p.customWidth ?? p.width !== LEGACY_PANE_WIDTH,
+            sidebarOpen: false,
           })),
         });
 
@@ -382,14 +419,21 @@ export const useStore = create<State>((set, get) => {
         for (const p of panes) {
           if (!p.agent || !p.projectPath) continue;
           try {
-            await syncSessions(p.agent, p.projectPath);
-            const list = sessionsFor(get().sessions, p.agent, p.projectPath);
+            const cwd = paneCwd(p);
+            if (p.worktreePath) await backend.checkWorktree(p.projectPath, cwd);
+            await syncSessions(p.agent, p.projectPath, cwd);
+            const list = sessionsFor(get().sessions, p.agent, p.projectPath, cwd);
             const target =
               list.find((s) => s.remoteId && s.remoteId === p.sessionId) ??
               list[0] ??
-              addDraft(p.agent, p.projectPath);
+              addDraft(p.agent, p.projectPath, cwd);
             get().openSession(p.id, target.id);
           } catch (e) {
+            if (p.worktreePath) {
+              get().updatePane(p.id, { agent: null });
+              fail(e);
+              continue;
+            }
             const pane = get().panes.find((x) => x.id === p.id);
             const s = addDraft(p.agent, p.projectPath, paneCwd(pane ?? p) || p.projectPath);
             get().updatePane(p.id, { sessionId: s.id });
@@ -415,9 +459,7 @@ export const useStore = create<State>((set, get) => {
             agent: null,
             projectPath: null,
             sessionId: null,
-            width: LEGACY_PANE_WIDTH,
-            customWidth: false,
-            sidebarOpen: true,
+            sidebarOpen: false,
           },
         ],
         maximized: null,
@@ -462,17 +504,16 @@ export const useStore = create<State>((set, get) => {
         return { panes };
       }),
 
-    equalize: () =>
-      set((st) => ({ panes: st.panes.map((p) => ({ ...p, customWidth: false })), maximized: null })),
-
     toggleMaximize: (id) => set((st) => ({ maximized: st.maximized === id ? null : id })),
 
-    bindPane: async (paneId, agent, projectPath) => {
+    bindPane: async (paneId, agent, projectPath, worktreePath = null) => {
+      const cwd = worktreePath || projectPath;
+      if (worktreePath) await backend.checkWorktree(projectPath, cwd);
       await get().addProject(projectPath);
-      await syncSessions(agent, projectPath);
+      await syncSessions(agent, projectPath, cwd);
       const target =
-        sessionsFor(get().sessions, agent, projectPath)[0] ?? addDraft(agent, projectPath);
-      get().updatePane(paneId, { agent, projectPath, worktreePath: null });
+        sessionsFor(get().sessions, agent, projectPath, cwd)[0] ?? addDraft(agent, projectPath, cwd);
+      get().updatePane(paneId, { agent, projectPath, worktreePath });
       get().openSession(paneId, target.id);
     },
 
@@ -496,12 +537,37 @@ export const useStore = create<State>((set, get) => {
       }));
     },
 
+    setDraftWorktree: async (paneId, id, path) => {
+      const currentDraft = () => {
+        const { sessions, panes } = get();
+        const s = sessions[id];
+        if (!s || s.remoteId || s.status !== "idle" || !panes.some((p) => p.id === paneId && p.sessionId === id)) {
+          throw new Error("会话已开始或已切换，无法更改工作目录");
+        }
+        return s;
+      };
+      const source = currentDraft();
+      const cwd = path || source.projectPath;
+      if (samePath(sessionCwd(source), cwd)) return;
+      if (path) await backend.checkWorktree(source.projectPath, path);
+      await syncSessions(source.agent, source.projectPath, cwd);
+      const draft = currentDraft();
+      const shared = get().panes.some((p) => p.id !== paneId && p.sessionId === id);
+      const nextId = shared ? uid("draft") : id;
+      const content = composerDrafts.get(id);
+      if (shared && content) composerDrafts.set(nextId, content);
+      set((st) => ({
+        sessions: { ...st.sessions, [nextId]: { ...draft, id: nextId, cwd } },
+        panes: st.panes.map((p) => p.id === paneId ? { ...p, sessionId: nextId, worktreePath: path } : p),
+      }));
+    },
+
     newSession: (paneId) => {
       const pane = get().panes.find((p) => p.id === paneId);
       if (!pane?.agent || !pane.projectPath) return;
       const cwd = paneCwd(pane);
-      const existing = sessionsFor(get().sessions, pane.agent, pane.projectPath).find(
-        (s) => !s.remoteId && !s.items.length && samePath(sessionCwd(s), cwd),
+      const existing = sessionsFor(get().sessions, pane.agent, pane.projectPath, cwd).find(
+        (s) => !s.remoteId && !s.items.length,
       );
       const s = existing ?? addDraft(pane.agent, pane.projectPath, cwd);
       get().updatePane(paneId, { sessionId: s.id });
@@ -539,11 +605,15 @@ export const useStore = create<State>((set, get) => {
       const ordered = [...panes.filter((p) => !p.hidden), ...panes.filter((p) => p.hidden)];
       let pane =
         ordered.find((p) => p.sessionId === sessionId) ??
-        ordered.find((p) => p.agent === s.agent && p.projectPath === s.projectPath);
+        ordered.find((p) => p.agent === s.agent && p.projectPath === s.projectPath && samePath(paneCwd(p), sessionCwd(s)));
       if (!pane) {
         get().addPane();
         pane = get().panes[get().panes.length - 1];
-        get().updatePane(pane.id, { agent: s.agent, projectPath: s.projectPath, worktreePath: null });
+        get().updatePane(pane.id, {
+          agent: s.agent,
+          projectPath: s.projectPath,
+          worktreePath: samePath(sessionCwd(s), s.projectPath) ? null : sessionCwd(s),
+        });
       }
       set({ maximized: null });
       if (pane.hidden) get().updatePane(pane.id, { hidden: false });
@@ -592,13 +662,14 @@ export const useStore = create<State>((set, get) => {
         fail(e);
         return;
       }
+      if (s.activePrompt) clearDispatch(s.activePrompt);
       composerDrafts.delete(id);
       set((st) => {
         const sessions = { ...st.sessions };
         delete sessions[id];
         const panes = st.panes.map((p) => {
           if (p.sessionId !== id) return p;
-          let next = sessionsFor(sessions, s.agent, s.projectPath)[0];
+          let next = sessionsFor(sessions, s.agent, s.projectPath, paneCwd(p))[0];
           if (!next) {
             next = draft(s.agent, s.projectPath, paneCwd(p) || s.projectPath);
             sessions[next.id] = next;
@@ -629,11 +700,13 @@ export const useStore = create<State>((set, get) => {
         }));
         return;
       }
+      const prompt = uid("u");
       patchSession(id, (cur) => ({
+        activePrompt: prompt,
         status: "running",
         updatedAt: Date.now(),
-        title: cur.remoteId || cur.renamed ? cur.title : (text || "图片").slice(0, 24),
-        items: [...cur.items, { id: uid("u"), kind: "user", text, images }],
+        title: (cur.remoteId && cur.title !== "新会话") || cur.renamed ? cur.title : (text || "图片").slice(0, 24),
+        items: [...cur.items, { id: prompt, kind: "user", text, images }],
       }));
       starting.add(id);
       let aborted = false;
@@ -664,14 +737,28 @@ export const useStore = create<State>((set, get) => {
           settleConfig(id, config);
           if (s.renamed) await backend.rename(s.agent, remoteId, sessionCwd(s), s.title);
         }
-        if (get().sessions[id]?.status !== "running") {
+        const current = get().sessions[id];
+        if (current?.recalling && current.activePrompt === prompt) {
+          await finishRecall(current);
+          return;
+        }
+        if (current?.status !== "running" || current.activePrompt !== prompt) {
           aborted = true;
           return;
         }
         starting.delete(id);
-        await backend.send(s.agent, remoteId, text, images.map(toImageInput));
+        const sent = backend.send(s.agent, remoteId, text, images.map(toImageInput));
+        dispatched.set(prompt, { sent });
+        await sent;
       } catch (e) {
-        notice(id, message(e));
+        clearDispatch(prompt);
+        const current = get().sessions[id];
+        if (current?.activePrompt !== prompt) return;
+        if (current.recalling) await finishRecall(current);
+        else {
+          patchSession(id, () => ({ activePrompt: undefined }));
+          notice(id, message(e));
+        }
       } finally {
         starting.delete(id);
         // Stop before the prompt reached the agent leaves the session idle; flush the queue then.
@@ -723,12 +810,35 @@ export const useStore = create<State>((set, get) => {
       }
     },
 
+    recall: (id, prompt) => {
+      const s = get().sessions[id];
+      if (!s || s.recalling || s.activePrompt !== prompt) return;
+      patchSession(id, () => ({ recalling: true }));
+      // During session creation send() will skip dispatch altogether.
+      const request = dispatched.get(prompt);
+      const remoteId = s.remoteId;
+      if (!request || !remoteId) return;
+      const cancelFailed = (e: unknown) => {
+        if (!dispatched.has(prompt)) return;
+        patchSession(id, () => ({ recalling: false }));
+        fail(e);
+      };
+      void request.sent.then(() => {
+        if (!dispatched.has(prompt)) return;
+        request.timer = setTimeout(() => cancelFailed("尚未收到停止确认，请检查当前任务"), 15000);
+        void backend.cancel(s.agent, remoteId).catch((e) => {
+          clearTimeout(request.timer);
+          cancelFailed(e);
+        });
+      }, () => { /* send() handles dispatch failures */ });
+    },
+
     stop: async (id) => {
       const s = get().sessions[id];
-      if (!s) return;
+      if (!s || s.recalling) return;
       if (!s.remoteId || starting.has(id)) {
         patchSession(id, (c) => ({
-          status: "idle",
+          status: "idle", activePrompt: undefined,
           items: [...c.items, { id: uid("n"), kind: "notice", text: "已停止" }],
         }));
         if (!starting.has(id)) flushQueued(id);
