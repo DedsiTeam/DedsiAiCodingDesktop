@@ -1,7 +1,8 @@
 import { create } from "zustand";
-import { DEFAULT_PANE_WIDTH, uid } from "./agents";
+import { LEGACY_PANE_WIDTH, uid } from "./agents";
 import { backend, toImageInput, type SessionEvent } from "./backend";
 import { applyEvent, settle } from "./chat/transcript";
+import { notifySession } from "./notify";
 import {
   isInteraction,
   type AgentId,
@@ -54,6 +55,8 @@ interface State {
   setPermission: (id: string, permission: string) => Promise<void>;
 
   send: (id: string, text: string, images: string[]) => Promise<void>;
+  sendQueued: (id: string) => void;
+  removeQueued: (sessionId: string, queuedId: string) => void;
   stop: (id: string) => Promise<void>;
   decide: (id: string, requestId: string, optionId: string, label: string) => Promise<void>;
   reply: (id: string, requestId: string, reply: InteractionReply, label: string) => Promise<void>;
@@ -144,6 +147,7 @@ export const useStore = create<State>((set, get) => {
     loaded: true,
     config: get().defaults[agent] ?? EMPTY_CONFIG,
     items: [],
+    queued: [],
   });
 
   const addDraft = (agent: AgentId, projectPath: string) => {
@@ -195,6 +199,7 @@ export const useStore = create<State>((set, get) => {
           loaded: false,
           config: st.defaults[agent] ?? EMPTY_CONFIG,
           items: [],
+          queued: [],
         };
       }
       for (const [remoteId, s] of known) {
@@ -205,7 +210,21 @@ export const useStore = create<State>((set, get) => {
   };
 
   let received = 0;
-  const handleEvents = (batch: (SessionEvent & { seq: number })[]) =>
+  const queuedOf = (s: Session) => s.queued ?? [];
+  /** Sends the first queued message after the session is idle or done. */
+  const flushQueued = (id: string) => {
+    const s = get().sessions[id];
+    if (!s || !s.loaded) return;
+    if (s.status !== "idle" && s.status !== "done") return;
+    const queue = queuedOf(s);
+    if (!queue.length) return;
+    const [next, ...rest] = queue;
+    patchSession(id, () => ({ queued: rest }));
+    void get().send(id, next.text, next.images);
+  };
+
+  const handleEvents = (batch: (SessionEvent & { seq: number })[]) => {
+    const flushIds: string[] = [];
     set((st) => {
       const sessions = { ...st.sessions };
       const byRemote = new Map<string, string>();
@@ -227,19 +246,29 @@ export const useStore = create<State>((set, get) => {
             const notice = event.error ?? STOP_NOTICE[event.stopReason];
             if (notice) items.push({ id: uid("n"), kind: "notice", text: notice, error: !!event.error });
             const visible = st.panes.some((p) => p.sessionId === id);
-            sessions[id] = { ...s, items, status: visible ? "idle" : "done", updatedAt: Date.now() };
+            const next = { ...s, items, status: visible ? "idle" : "done", updatedAt: Date.now() } as Session;
+            sessions[id] = next;
+            if (s.status === "running" || s.status === "waiting") {
+              const kind = event.error ? "failed" : event.stopReason === "cancelled" ? "stopped" : "done";
+              queueMicrotask(() => void notifySession(next, kind));
+            }
+            if (!event.error && queuedOf(s).length) flushIds.push(id);
             break;
           }
           default: {
             const items = applyEvent(s.items, event, true);
             const waiting = items.some((it) => isInteraction(it) && !it.decision);
             const busy = s.status === "running" || s.status === "waiting";
-            sessions[id] = { ...s, items, status: waiting ? "waiting" : busy ? "running" : s.status };
+            const next = { ...s, items, status: waiting ? "waiting" : busy ? "running" : s.status } as Session;
+            sessions[id] = next;
+            if (next.status === "waiting" && s.status !== "waiting") queueMicrotask(() => void notifySession(next, "waiting"));
           }
         }
       }
       return { sessions };
     });
+    for (const id of flushIds) flushQueued(id);
+  };
 
   /** Remote ids of panes that are still being restored. */
   const restoring = new Map<string, string | null>();
@@ -295,7 +324,11 @@ export const useStore = create<State>((set, get) => {
           available: boot.available,
           projects: boot.projects,
           layout: ws.layout ?? "row",
-          panes: panes.map((p) => ({ ...p, sessionId: null })),
+          panes: panes.map((p) => ({
+            ...p,
+            sessionId: null,
+            customWidth: p.customWidth ?? p.width !== LEGACY_PANE_WIDTH,
+          })),
         });
 
         let saveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -357,7 +390,8 @@ export const useStore = create<State>((set, get) => {
             agent: null,
             projectPath: null,
             sessionId: null,
-            width: DEFAULT_PANE_WIDTH,
+            width: LEGACY_PANE_WIDTH,
+            customWidth: false,
             sidebarOpen: true,
           },
         ],
@@ -384,7 +418,7 @@ export const useStore = create<State>((set, get) => {
       }),
 
     equalize: () =>
-      set((st) => ({ panes: st.panes.map((p) => ({ ...p, width: DEFAULT_PANE_WIDTH })), maximized: null })),
+      set((st) => ({ panes: st.panes.map((p) => ({ ...p, customWidth: false })), maximized: null })),
 
     toggleMaximize: (id) => set((st) => ({ maximized: st.maximized === id ? null : id })),
 
@@ -517,7 +551,14 @@ export const useStore = create<State>((set, get) => {
 
     send: async (id, text, images) => {
       const s = get().sessions[id];
-      if (!s || !s.loaded || s.status === "running" || s.status === "waiting") return;
+      if (!s || !s.loaded) return;
+      if (s.status === "running" || s.status === "waiting") {
+        if (!text && !images.length) return;
+        patchSession(id, (cur) => ({
+          queued: [...queuedOf(cur), { id: uid("q"), text, images }],
+        }));
+        return;
+      }
       patchSession(id, (cur) => ({
         status: "running",
         updatedAt: Date.now(),
@@ -525,6 +566,7 @@ export const useStore = create<State>((set, get) => {
         items: [...cur.items, { id: uid("u"), kind: "user", text, images }],
       }));
       starting.add(id);
+      let aborted = false;
       try {
         let remoteId = s.remoteId;
         if (!remoteId) {
@@ -552,14 +594,26 @@ export const useStore = create<State>((set, get) => {
           settleConfig(id, config);
           if (s.renamed) await backend.rename(s.agent, remoteId, s.projectPath, s.title);
         }
-        if (get().sessions[id]?.status !== "running") return;
+        if (get().sessions[id]?.status !== "running") {
+          aborted = true;
+          return;
+        }
         starting.delete(id);
         await backend.send(s.agent, remoteId, text, images.map(toImageInput));
       } catch (e) {
         notice(id, message(e));
       } finally {
         starting.delete(id);
+        // Stop before the prompt reached the agent leaves the session idle; flush the queue then.
+        // send failures keep the remaining queue and must not auto-send.
+        if (aborted) flushQueued(id);
       }
+    },
+
+    sendQueued: (id) => flushQueued(id),
+
+    removeQueued: (sessionId, queuedId) => {
+      patchSession(sessionId, (s) => ({ queued: queuedOf(s).filter((q) => q.id !== queuedId) }));
     },
 
     stop: async (id) => {
@@ -570,6 +624,7 @@ export const useStore = create<State>((set, get) => {
           status: "idle",
           items: [...c.items, { id: uid("n"), kind: "notice", text: "已停止" }],
         }));
+        if (!starting.has(id)) flushQueued(id);
         return;
       }
       await backend.cancel(s.agent, s.remoteId).catch(fail);

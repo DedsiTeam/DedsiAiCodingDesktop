@@ -2,7 +2,15 @@ import "./theme.css";
 
 export { Button, IconButton, type ButtonProps, type IconButtonProps } from "./Button/Button";
 export { Collapsible, type CollapsibleProps } from "./Collapsible/Collapsible";
+export { CopyButton } from "./CopyButton/CopyButton";
 export { ConfirmDialog, Dialog, type ConfirmDialogProps, type DialogProps } from "./Dialog/Dialog";
+export {
+  ImagePreview,
+  PreviewImage,
+  isSafeImageSrc,
+  type ImagePreviewProps,
+  type PreviewImageProps,
+} from "./ImagePreview/ImagePreview";
 export {
   Avatar,
   Badge,

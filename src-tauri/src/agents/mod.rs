@@ -1,5 +1,6 @@
 pub mod acp;
 pub mod agy;
+pub mod codex;
 pub mod grok;
 pub mod jsonrpc;
 

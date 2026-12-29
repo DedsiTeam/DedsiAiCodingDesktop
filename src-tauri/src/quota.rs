@@ -2,6 +2,7 @@ use crate::agents::acp::home_dir;
 use crate::agents::grok;
 use crate::agents::jsonrpc::{hidden_command, RpcClient};
 use anyhow::{anyhow, bail, Result};
+use base64::Engine;
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -16,6 +17,8 @@ pub struct Quota {
     pub installed: bool,
     pub plan: Option<String>,
     pub account: Option<String>,
+    /// Unix milliseconds when the current subscription period ends.
+    pub expires_at: Option<i64>,
     pub groups: Vec<QuotaGroup>,
     pub note: Option<String>,
     pub error: Option<String>,
@@ -152,7 +155,12 @@ fn minutes_label(mins: i64) -> String {
 }
 
 async fn grok_quota(exe: &Path, q: &mut Quota) -> Result<()> {
-    let (usage, about) = tokio::join!(run_json(exe, &["usage", "--json"]), run_json(exe, &["about", "--json"]));
+    let (usage, about, expires) = tokio::join!(
+        run_json(exe, &["usage", "--json"]),
+        run_json(exe, &["about", "--json"]),
+        grok_expires_at()
+    );
+    q.expires_at = expires;
     if let Ok(about) = &about {
         q.plan = text(&about["subscriptionTier"]);
         q.account = text(&about["userEmail"]);
@@ -173,16 +181,6 @@ async fn grok_quota(exe: &Path, q: &mut Quota) -> Result<()> {
             resets_at: rfc3339(&u["resetsAt"]),
         }],
     });
-    let payg = &u["payAsYouGo"];
-    if let Some(cents) = payg["usedCents"].as_i64() {
-        let mode = match payg["mode"].as_str() {
-            Some("unlimited") => "不限额",
-            Some("disabled" | "off" | "none") => "未开启",
-            Some(_) => "已开启",
-            None => "",
-        };
-        q.note = Some(format!("按量付费{mode} · 已用 ${:.2}", cents as f64 / 100.0));
-    }
     Ok(())
 }
 
@@ -250,6 +248,60 @@ async fn agy_tier(exe: &Path, status: &str) -> Result<Option<String>> {
     Ok(text(&res["_meta"]["antigravity"]["tier"]["name"]))
 }
 
+fn millis(v: &Value) -> Option<i64> {
+    if let Some(n) = v.as_i64() {
+        return Some(if n < 10_000_000_000 { n * 1000 } else { n });
+    }
+    let s = v.as_str()?.trim();
+    if let Ok(n) = s.parse::<i64>() {
+        return Some(if n < 10_000_000_000 { n * 1000 } else { n });
+    }
+    rfc3339(v)
+}
+
+fn grok_session_token() -> Option<String> {
+    let raw = std::fs::read_to_string(home_dir().join(".grok").join("auth.json")).ok()?;
+    let auth: Value = serde_json::from_str(&raw).ok()?;
+    let entries = auth.as_object()?;
+    let preferred = entries.get("cursor::session").and_then(|v| text(&v["key"]));
+    preferred.or_else(|| entries.values().find_map(|v| text(&v["key"])))
+}
+
+async fn grok_expires_at() -> Option<i64> {
+    let token = grok_session_token()?;
+    let client = reqwest::Client::builder().timeout(Duration::from_secs(15)).build().ok()?;
+    let res = client
+        .post("https://api2.cursor.sh/aiserver.v1.DashboardService/GetPlanInfo")
+        .bearer_auth(token)
+        .header("Connect-Protocol-Version", "1")
+        .json(&json!({}))
+        .send()
+        .await
+        .ok()?;
+    if !res.status().is_success() {
+        return None;
+    }
+    let body: Value = res.json().await.ok()?;
+    millis(&body["planInfo"]["billingCycleEnd"])
+}
+
+fn codex_home() -> PathBuf {
+    std::env::var_os("CODEX_HOME").map(PathBuf::from).unwrap_or_else(|| home_dir().join(".codex"))
+}
+
+fn codex_expires_at() -> Option<i64> {
+    let raw = std::fs::read_to_string(codex_home().join("auth.json")).ok()?;
+    let auth: Value = serde_json::from_str(&raw).ok()?;
+    let token = auth["tokens"]["id_token"].as_str()?;
+    let payload = token.split('.').nth(1)?;
+    let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(payload)
+        .or_else(|_| base64::engine::general_purpose::URL_SAFE.decode(payload))
+        .ok()?;
+    let claims: Value = serde_json::from_slice(&bytes).ok()?;
+    rfc3339(&claims["https://api.openai.com/auth"]["chatgpt_subscription_active_until"])
+}
+
 fn codex_plan(plan: &str) -> String {
     plan.split('_')
         .map(|w| {
@@ -268,7 +320,10 @@ async fn codex_quota(exe: &Path, q: &mut Quota) -> Result<()> {
     )
     .await?;
     h.0.notify("initialized", json!({}))?;
-    let account = h.0.request("account/read", json!({"refreshToken": false})).await?;
+    let account = match h.0.request("account/read", json!({"refreshToken": true})).await {
+        Ok(account) => account,
+        Err(_) => h.0.request("account/read", json!({"refreshToken": false})).await?,
+    };
     let acc = &account["account"];
     if acc.is_null() {
         bail!("未登录");
@@ -280,6 +335,7 @@ async fn codex_quota(exe: &Path, q: &mut Quota) -> Result<()> {
         q.note = Some("API Key 按量计费".into());
         return Ok(());
     }
+    q.expires_at = codex_expires_at();
     let res = h.0.request("account/rateLimits/read", json!({})).await?;
     let limits = &res["rateLimits"];
     if q.plan.is_none() {

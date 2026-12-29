@@ -1,0 +1,43 @@
+.ui-image-preview {
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  display: grid;
+  place-items: center;
+  background: rgba(11, 19, 43, 0.22);
+}
+
+.ui-image-preview__img {
+  max-width: 90vw;
+  max-height: 90vh;
+  object-fit: contain;
+  border-radius: 12px;
+  border: 1px solid var(--g200);
+  background: var(--white);
+}
+
+.ui-image-preview__close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 1;
+}
+
+.ui-preview-image {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  line-height: 0;
+  cursor: pointer;
+}
+
+.ui-preview-image img {
+  display: block;
+}
+
+.msg-images img,
+.attachment img,
+.ui-markdown .ui-preview-image {
+  cursor: pointer;
+}

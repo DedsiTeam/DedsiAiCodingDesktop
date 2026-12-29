@@ -88,13 +88,19 @@
   color: var(--theme);
 }
 .ui-markdown pre {
+  position: relative;
   margin: 0 0 8px;
-  padding: 10px 12px;
+  padding: 10px 36px 10px 12px;
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.75);
   border: 1px solid var(--hair);
   overflow-x: auto;
   line-height: 1.6;
+}
+.ui-markdown pre > .ui-copy {
+  position: absolute;
+  top: 6px;
+  right: 6px;
 }
 .ui-markdown pre code {
   padding: 0;
@@ -105,6 +111,18 @@
 }
 .ui-markdown__img {
   color: var(--g500);
+}
+.ui-markdown__thumb {
+  max-width: 100%;
+  margin: 4px 0 8px;
+}
+.ui-markdown__thumb img,
+.ui-markdown img {
+  max-width: 100%;
+  max-height: 240px;
+  object-fit: contain;
+  border-radius: 10px;
+  border: 1px solid var(--hair);
 }
 
 .ui-markdown :is(.hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-built_in, .hljs-type, .hljs-meta) {

@@ -19,6 +19,8 @@ export function ResizeHandle({ label, value, min, max = Infinity, onChange, onRe
     if (e.button !== 0) return;
     e.preventDefault();
     const scroller = e.currentTarget.parentElement;
+    const pane = e.currentTarget.previousElementSibling;
+    const startWidth = pane instanceof HTMLElement ? pane.getBoundingClientRect().width : value;
     const startX = e.clientX;
     const startScroll = scroller?.scrollLeft ?? 0;
     setActive(true);
@@ -26,7 +28,7 @@ export function ResizeHandle({ label, value, min, max = Infinity, onChange, onRe
 
     const move = (ev: globalThis.PointerEvent) => {
       const delta = ev.clientX - startX + ((scroller?.scrollLeft ?? 0) - startScroll);
-      onChange(Math.round(Math.min(max, Math.max(min, value + delta))));
+      onChange(Math.round(Math.min(max, Math.max(min, startWidth + delta))));
     };
     const up = () => {
       setActive(false);

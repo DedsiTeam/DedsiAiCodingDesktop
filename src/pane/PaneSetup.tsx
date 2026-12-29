@@ -64,7 +64,7 @@ export function PaneSetup({ pane, onDone, onCancel }: { pane: Pane; onDone: () =
               <ChoiceCard
                 key={a.id}
                 label={a.name}
-                hint={ok ? undefined : a.id === "codex" ? "即将支持" : "未安装 CLI"}
+                hint={ok ? undefined : "未安装 CLI"}
                 disabled={!ok}
                 selected={agent === a.id && ok}
                 icon={<AgentMark agent={a.id} size={32} muted={agent !== a.id || !ok} />}

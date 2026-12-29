@@ -17,7 +17,7 @@ import {
 import { backend } from "../backend";
 import { useStore } from "../store";
 import type { ChatItem, PermissionOption } from "../types";
-import { Button, CodeBlock, Collapsible, Indicator, Markdown, Surface, cx } from "../ui";
+import { Button, CodeBlock, Collapsible, CopyButton, Indicator, Markdown, PreviewImage, Surface, cx } from "../ui";
 import { PlanApprovalCard, QuestionCard } from "./Interaction";
 
 const TOOL_ICON = { read: FileText, edit: PencilLine, run: Terminal, search: Search, other: Wrench };
@@ -58,7 +58,7 @@ export const ChatItemView = memo(function ChatItemView({ item, sessionId }: { it
           {item.images.length > 0 && (
             <div className="msg-images">
               {item.images.map((src, i) => (
-                <img key={i} src={src} alt="附件图片" />
+                <PreviewImage key={i} src={src} alt="附件图片" />
               ))}
             </div>
           )}
@@ -67,9 +67,12 @@ export const ChatItemView = memo(function ChatItemView({ item, sessionId }: { it
       );
     case "assistant":
       return (
-        <Markdown className={cx("msg-assistant", item.streaming && "streaming")} onLink={openLink}>
-          {item.text}
-        </Markdown>
+        <div className="msg-assistant-block">
+          <Markdown className={cx("msg-assistant", item.streaming && "streaming")} onLink={openLink}>
+            {item.text}
+          </Markdown>
+          {!item.streaming && item.text.trim() && <CopyButton className="msg-copy" label="复制回复" text={item.text} />}
+        </div>
       );
     case "thought":
       return (

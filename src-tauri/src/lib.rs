@@ -212,11 +212,59 @@ fn open_link(url: String) -> CmdResult<()> {
     Ok(())
 }
 
+#[cfg(windows)]
+fn disable_webview_menu(app: &tauri::App) {
+    let Some(window) = app.get_webview_window("main") else { return };
+    let _ = window.with_webview(|webview| unsafe {
+        let Ok(core) = webview.controller().CoreWebView2() else { return };
+        let Ok(settings) = core.Settings() else { return };
+        let _ = settings.SetAreDefaultContextMenusEnabled(false);
+        if !cfg!(debug_assertions) {
+            let _ = settings.SetAreDevToolsEnabled(false);
+        }
+    });
+}
+
+#[cfg(not(windows))]
+fn disable_webview_menu(_app: &tauri::App) {}
+
+/// Windows drops toasts unless the app identity is registered for this user.
+#[cfg(windows)]
+fn register_toast_identity(app: &tauri::App) {
+    use std::os::windows::ffi::OsStrExt;
+    let id = app.config().identifier.clone();
+    let name = app.config().product_name.clone().unwrap_or_else(|| "DedsiAiDesktop".into());
+    let wide: Vec<u16> = std::ffi::OsStr::new(&id).encode_wide().chain(std::iter::once(0)).collect();
+    unsafe {
+        let _ = SetCurrentProcessExplicitAppUserModelID(wide.as_ptr());
+    }
+    if let Ok((key, _)) = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER)
+        .create_subkey(format!(r"Software\Classes\AppUserModelId\{id}"))
+    {
+        let _ = key.set_value("DisplayName", &name);
+    }
+}
+
+#[cfg(windows)]
+#[link(name = "shell32")]
+unsafe extern "system" {
+    fn SetCurrentProcessExplicitAppUserModelID(app_id: *const u16) -> i32;
+}
+
+#[cfg(not(windows))]
+fn register_toast_identity(_app: &tauri::App) {}
+
+#[tauri::command]
+fn reveal_main(app: tauri::AppHandle) {
+    tray::show_main(&app);
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| tray::show_main(app)))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             let dir = match std::env::var_os("DEDSI_DATA_DIR") {
                 Some(d) => d.into(),
@@ -237,10 +285,15 @@ pub fn run() {
                 );
             }
             if agents::agy::find_executable().is_some() {
-                agents.insert("agy".into(), Arc::new(agents::agy::AgyAdapter::new(sink, dir.join("agy-defaults.json"))));
+                agents.insert("agy".into(), Arc::new(agents::agy::AgyAdapter::new(sink.clone(), dir.join("agy-defaults.json"))));
+            }
+            if agents::codex::find_executable().is_some() {
+                agents.insert("codex".into(), Arc::new(agents::codex::CodexAdapter::new(sink)));
             }
             app.manage(AppState { storage, agents });
             tray::setup(app)?;
+            disable_webview_menu(app);
+            register_toast_identity(app);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -262,7 +315,8 @@ pub fn run() {
             rename_session,
             delete_session,
             agent_quota,
-            open_link
+            open_link,
+            reveal_main
         ])
         .build(tauri::generate_context!())
         .expect("failed to build DedsiAiDesktop")

@@ -33,8 +33,9 @@ export function PaneView({
       variant="glass"
       role="region"
       className={cx("pane", dragging && "dragging")}
-      style={fixedWidth ? { width: pane.width } : undefined}
+      style={fixedWidth && pane.customWidth ? { width: pane.width } : undefined}
       aria-label={bound ? `${AGENTS[pane.agent!].name} · ${projectName(pane.projectPath!)}` : "新面板"}
+      data-session={pane.sessionId ?? undefined}
     >
       <header
         className="pane-header"

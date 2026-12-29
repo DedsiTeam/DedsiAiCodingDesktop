@@ -8,7 +8,10 @@ export const AGENTS: Record<AgentId, Agent> = {
 
 export const AGENT_LIST = Object.values(AGENTS);
 
-export const DEFAULT_PANE_WIDTH = 1000;
+/** Previous fixed default, kept so saved panes still on that width can switch to 50dvw. */
+export const LEGACY_PANE_WIDTH = 1000;
+
+export const defaultPaneWidth = () => Math.round(window.innerWidth / 2);
 
 export const projectName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 

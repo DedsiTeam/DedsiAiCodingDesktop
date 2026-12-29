@@ -1,11 +1,9 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useSyncExternalStore, type CSSProperties } from "react";
 import { Gauge, RefreshCw } from "lucide-react";
 import { AGENT_LIST } from "./agents";
 import { backend } from "./backend";
 import type { Agent, AgentId, Quota } from "./types";
-import { Badge, Button, HoverCard, IconButton, Indicator, Progress } from "./ui";
-
-const STALE_MS = 2 * 60_000;
+import { Badge, Button, HoverCard, Indicator, Progress } from "./ui";
 
 const ACCENT: Record<AgentId, string> = {
   grok: "#7c5cff",
@@ -18,7 +16,6 @@ const levelColor = (left: number, accent: string) => (left <= 15 ? "#e5484d" : l
 interface Entry {
   data?: Quota;
   loading: boolean;
-  at: number;
 }
 
 function resetText(at: number | null) {
@@ -41,16 +38,19 @@ function QuotaSection({ agent, entry }: { agent: Agent; entry?: Entry }) {
       style={{ gridColumn: `span ${Math.max(1, q?.groups.length ?? 1)}`, "--accent": accent } as CSSProperties}
     >
       <div className="quota-head">
-        <div className="quota-name">
-          <strong>{agent.name}</strong>
-          {q?.account && <span title={q.account}>{q.account}</span>}
+        <strong>{agent.name}</strong>
+        <span className="quota-expiry" title={q?.expiresAt ? new Date(q.expiresAt).toLocaleString() : undefined}>
+          {q?.expiresAt ? `到期 ${new Date(q.expiresAt).toLocaleDateString("zh-CN")}` : ""}
+        </span>
+        <div className="quota-plan">
+          {entry?.loading && <Indicator variant="loading" label="加载中" />}
+          {q?.plan && <Badge color={accent}>{q.plan}</Badge>}
         </div>
-        {entry?.loading && <Indicator variant="loading" label="加载中" />}
-        {q?.plan && <Badge color={accent}>{q.plan}</Badge>}
       </div>
+      {q && <div className="quota-account" title={q.account ?? undefined}>{q.account || "\u00a0"}</div>}
 
       {!q ? (
-        <div className="quota-hint">正在获取订阅和额度…</div>
+        <div className="quota-hint">{entry?.loading ? "正在获取订阅和额度…" : "点击同步额度"}</div>
       ) : !q.installed ? (
         <div className="quota-hint">未找到 {agent.name} CLI</div>
       ) : (
@@ -93,74 +93,78 @@ function QuotaSection({ agent, entry }: { agent: Agent; entry?: Entry }) {
   );
 }
 
+let entries: Partial<Record<AgentId, Entry>> = {};
+const listeners = new Set<() => void>();
+let launchSync = false;
+
+function emit() {
+  for (const listener of listeners) listener();
+}
+
+function update(id: AgentId, patch: Partial<Entry>) {
+  const prev = entries[id] ?? { loading: false };
+  entries = { ...entries, [id]: { ...prev, ...patch } };
+  emit();
+}
+
+function refresh() {
+  for (const { id } of AGENT_LIST) {
+    if (entries[id]?.loading) continue;
+    update(id, { loading: true });
+    backend
+      .quota(id)
+      .then((data) => update(id, { data, loading: false }))
+      .catch((e) =>
+        update(id, {
+          loading: false,
+          data: { agent: id, installed: true, plan: null, account: null, expiresAt: null, groups: [], note: null, error: String(e) },
+        }),
+      );
+  }
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
 export function QuotaPanel() {
-  const [entries, setEntries] = useState<Partial<Record<AgentId, Entry>>>({});
-  const latest = useRef(entries);
-
-  const update = useCallback((id: AgentId, patch: Partial<Entry>) => {
-    const prev = latest.current[id] ?? { loading: false, at: 0 };
-    latest.current = { ...latest.current, [id]: { ...prev, ...patch } };
-    setEntries(latest.current);
-  }, []);
-
-  const refresh = useCallback(
-    (force = false) => {
-      for (const { id } of AGENT_LIST) {
-        const cur = latest.current[id];
-        if (cur?.loading) continue;
-        if (!force && cur?.data && Date.now() - cur.at < STALE_MS) continue;
-        update(id, { loading: true });
-        backend
-          .quota(id)
-          .then((data) => update(id, { data, loading: false, at: Date.now() }))
-          .catch((e) =>
-            update(id, {
-              loading: false,
-              at: Date.now(),
-              data: { agent: id, installed: true, plan: null, account: null, groups: [], note: null, error: String(e) },
-            }),
-          );
-      }
-    },
-    [update],
-  );
+  const current = useSyncExternalStore(subscribe, () => entries);
 
   useEffect(() => {
+    if (launchSync) return;
+    launchSync = true;
     refresh();
-  }, [refresh]);
-  const onOpenChange = useCallback(
-    (open: boolean) => {
-      if (open) refresh();
-    },
-    [refresh],
-  );
-  const loading = AGENT_LIST.some((a) => entries[a.id]?.loading);
-  const columns = AGENT_LIST.reduce((n, a) => n + Math.max(1, entries[a.id]?.data?.groups.length ?? 1), 0);
+  }, []);
+
+  const loading = AGENT_LIST.some((a) => current[a.id]?.loading);
+  const columns = AGENT_LIST.reduce((n, a) => n + Math.max(1, current[a.id]?.data?.groups.length ?? 1), 0);
 
   return (
     <HoverCard
       label="订阅与额度"
-      width={columns * 250 + 40}
-      onOpenChange={onOpenChange}
+      width={columns * 300 + 40}
       trigger={(props) => (
-        <Button {...props} icon={<Gauge size={15} />}>
-          订阅与额度
-        </Button>
+        <div className="quota-trigger">
+          <Button {...props} icon={<Gauge size={15} />}>
+            订阅与额度
+          </Button>
+          <Button
+            className="quota-refresh"
+            aria-label="同步额度"
+            title="同步额度"
+            disabled={loading}
+            icon={<RefreshCw size={15} className={loading ? "spinning" : undefined} />}
+            onClick={refresh}
+          />
+        </div>
       )}
     >
-      <div className="quota-title">
-        <strong>订阅与额度</strong>
-        <IconButton
-          size="sm"
-          label="刷新额度"
-          disabled={loading}
-          icon={<RefreshCw size={13} className={loading ? "spinning" : undefined} />}
-          onClick={() => refresh(true)}
-        />
-      </div>
       <div className="quota-grid" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
         {AGENT_LIST.map((a) => (
-          <QuotaSection key={a.id} agent={a} entry={entries[a.id]} />
+          <QuotaSection key={a.id} agent={a} entry={current[a.id]} />
         ))}
       </div>
     </HoverCard>

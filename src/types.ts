@@ -86,6 +86,12 @@ export const isInteraction = (
 ): it is Extract<ChatItem, { kind: "permission" | "question" | "planApproval" }> =>
   it.kind === "permission" || it.kind === "question" || it.kind === "planApproval";
 
+export interface QueuedMessage {
+  id: string;
+  text: string;
+  images: string[];
+}
+
 export interface Session {
   /** Stable key used by the UI. */
   id: string;
@@ -102,6 +108,8 @@ export interface Session {
   loadError?: string;
   config: SessionConfig;
   items: ChatItem[];
+  /** Runtime-only messages waiting for the current turn to finish. */
+  queued: QueuedMessage[];
 }
 
 export interface QuotaWindow {
@@ -121,6 +129,7 @@ export interface Quota {
   installed: boolean;
   plan: string | null;
   account: string | null;
+  expiresAt: number | null;
   groups: QuotaGroup[];
   note: string | null;
   error: string | null;
@@ -134,6 +143,8 @@ export interface Pane {
   projectPath: string | null;
   sessionId: string | null;
   width: number;
+  /** False while the pane still uses the default half-window width. */
+  customWidth?: boolean;
   sidebarOpen: boolean;
 }
 

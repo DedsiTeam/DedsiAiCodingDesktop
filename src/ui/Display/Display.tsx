@@ -1,4 +1,5 @@
-import type { ComponentProps, CSSProperties, ReactNode } from "react";
+import { useRef, type ComponentProps, type CSSProperties, type ReactNode } from "react";
+import { CopyButton } from "../CopyButton/CopyButton";
 import { cx } from "../utils";
 import "./Display.css";
 
@@ -53,7 +54,15 @@ export function Badge({ variant = "default", icon, color, className, children, o
 }
 
 export function CodeBlock({ children, filled }: { children: ReactNode; filled?: boolean }) {
-  return <pre className={cx("ui-code", filled && "ui-code--filled")}>{children}</pre>;
+  const ref = useRef<HTMLPreElement>(null);
+  return (
+    <div className="ui-code-wrap">
+      <pre ref={ref} className={cx("ui-code", filled && "ui-code--filled")}>
+        {children}
+      </pre>
+      <CopyButton label="复制" getText={() => ref.current?.innerText ?? ""} />
+    </div>
+  );
 }
 
 export function EmptyState({

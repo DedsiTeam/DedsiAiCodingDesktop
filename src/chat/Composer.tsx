@@ -3,7 +3,7 @@ import { ArrowUp, Brain, Cpu, ImagePlus, ShieldCheck, SlidersHorizontal, Square,
 import { AGENTS } from "../agents";
 import { composerDrafts as drafts, useStore } from "../store";
 import type { Session } from "../types";
-import { IconButton, Select, Surface, Textarea } from "../ui";
+import { IconButton, PreviewImage, Select, Surface, Textarea } from "../ui";
 
 const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 const MAX_IMAGE = 10 * 1024 * 1024;
@@ -16,8 +16,14 @@ const readImage = (file: File) =>
     reader.readAsDataURL(file);
   });
 
+const queuedPreview = (text: string, images: string[]) => {
+  const trimmed = text.trim();
+  if (trimmed) return trimmed.length > 48 ? `${trimmed.slice(0, 48)}…` : trimmed;
+  return images.length ? "图片" : "";
+};
+
 export function Composer({ session, onSend }: { session: Session; onSend: (text: string, images: string[]) => void }) {
-  const { stop, setModel, setMode, setEffort, setPermission, setError } = useStore.getState();
+  const { stop, sendQueued, removeQueued, setModel, setMode, setEffort, setPermission, setError } = useStore.getState();
   const agent = AGENTS[session.agent];
   const { config } = session;
   const [text, setText] = useState(() => drafts.get(session.id)?.text ?? "");
@@ -29,7 +35,11 @@ export function Composer({ session, onSend }: { session: Session; onSend: (text:
   const fileRef = useRef<HTMLInputElement>(null);
 
   const busy = session.status === "running" || session.status === "waiting";
-  const canSend = session.loaded && !busy && (text.trim().length > 0 || images.length > 0);
+  const hasDraft = text.trim().length > 0 || images.length > 0;
+  const canSubmit = session.loaded && hasDraft;
+  const queued = session.queued ?? [];
+  const canSendQueued = session.loaded && !busy && !hasDraft && queued.length > 0;
+  const canSend = (canSubmit && !busy) || canSendQueued;
 
   const addFiles = (files: Iterable<File>) => {
     const list = Array.from(files).filter((f) => f.type.startsWith("image/"));
@@ -43,11 +53,21 @@ export function Composer({ session, onSend }: { session: Session; onSend: (text:
   };
 
   const submit = () => {
-    if (!canSend) return;
-    onSend(text.trim(), images);
-    setText("");
-    setImages([]);
+    if (canSubmit) {
+      onSend(text.trim(), images);
+      setText("");
+      setImages([]);
+      return;
+    }
+    if (canSendQueued) sendQueued(session.id);
   };
+
+  const placeholder =
+    session.status === "running"
+      ? "回复结束后发送"
+      : session.status === "waiting"
+        ? "处理完确认后发送"
+        : `给 ${agent.name} 发消息`;
 
   return (
     <div
@@ -59,11 +79,29 @@ export function Composer({ session, onSend }: { session: Session; onSend: (text:
       }}
     >
       <Surface className="composer">
+        {queued.length > 0 && (
+          <div className="queued">
+            <div className="queued-label">排队中</div>
+            {queued.map((item) => (
+              <div className="queued-item" key={item.id}>
+                <div className="queued-preview">{queuedPreview(item.text, item.images)}</div>
+                <IconButton
+                  className="queued-remove"
+                  size="xs"
+                  round
+                  label="取消排队"
+                  icon={<X size={10} />}
+                  onClick={() => removeQueued(session.id, item.id)}
+                />
+              </div>
+            ))}
+          </div>
+        )}
         {images.length > 0 && (
           <div className="attachments">
             {images.map((src, i) => (
               <div className="attachment" key={i}>
-                <img src={src} alt="待发送图片" />
+                <PreviewImage src={src} alt="待发送图片" />
                 <IconButton
                   className="attachment-remove"
                   variant="primary"
@@ -80,7 +118,7 @@ export function Composer({ session, onSend }: { session: Session; onSend: (text:
         <Textarea
           value={text}
           aria-label="消息输入框"
-          placeholder={session.status === "waiting" ? "请先处理上面的确认请求" : `给 ${agent.name} 发消息`}
+          placeholder={placeholder}
           onChange={(e) => setText(e.target.value)}
           onPaste={(e) => {
             if (addFiles(e.clipboardData.files)) e.preventDefault();
@@ -152,20 +190,32 @@ export function Composer({ session, onSend }: { session: Session; onSend: (text:
           )}
           <div className="spacer" />
           {busy ? (
-            <IconButton
-              className="send-btn"
-              variant="primary"
-              round
-              label="停止"
-              icon={<Square size={11} fill="currentColor" />}
-              onClick={() => stop(session.id)}
-            />
+            <>
+              {canSubmit && (
+                <IconButton
+                  className="send-btn"
+                  variant="primary"
+                  round
+                  label="排队发送"
+                  icon={<ArrowUp size={16} />}
+                  onClick={submit}
+                />
+              )}
+              <IconButton
+                className="send-btn"
+                variant="primary"
+                round
+                label="停止"
+                icon={<Square size={11} fill="currentColor" />}
+                onClick={() => stop(session.id)}
+              />
+            </>
           ) : (
             <IconButton
               className="send-btn"
               variant="primary"
               round
-              label="发送"
+              label={canSendQueued ? "发送排队" : "发送"}
               icon={<ArrowUp size={16} />}
               disabled={!canSend}
               onClick={submit}

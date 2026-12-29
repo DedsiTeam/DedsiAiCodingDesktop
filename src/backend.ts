@@ -55,6 +55,7 @@ export const backend = {
   remove: (agent: AgentId, id: string, cwd: string) => invoke<void>("delete_session", { agent, id, cwd }),
   quota: (agent: AgentId) => invoke<Quota>("agent_quota", { agent }),
   openLink: (url: string) => invoke<void>("open_link", { url }),
+  reveal: () => invoke<void>("reveal_main"),
   onEvent: (handler: (e: SessionEvent) => void) => listen<SessionEvent>("agent-event", (e) => handler(e.payload)),
   pickFolder: async () => {
     const picked = await open({ directory: true, multiple: false, title: "选择项目目录" });

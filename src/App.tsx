@@ -2,7 +2,7 @@ import { Fragment, useEffect, useRef, useState, type PointerEvent as ReactPointe
 import { Plus } from "lucide-react";
 import { StatusDot } from "./components/Agent";
 import { LayoutMenu } from "./LayoutMenu";
-import { DEFAULT_PANE_WIDTH } from "./agents";
+import { defaultPaneWidth } from "./agents";
 import logo from "./assets/logo.png";
 import { PaneView } from "./pane/PaneView";
 import { QuotaPanel } from "./QuotaPanel";
@@ -38,7 +38,7 @@ export default function App() {
   };
   useEffect(() => () => clearTimeout(settleTimer.current), []);
 
-  const isDefault = !maximized && panes.every((p) => p.width === DEFAULT_PANE_WIDTH);
+  const isDefault = !maximized && panes.every((p) => !p.customWidth);
 
   const all = Object.values(sessions);
   const running = all.filter((s) => s.status === "running");
@@ -169,10 +169,10 @@ export default function App() {
               {mode === "row" && (
                 <ResizeHandle
                   label="调整面板宽度"
-                  value={pane.width}
+                  value={pane.customWidth ? pane.width : defaultPaneWidth()}
                   min={MIN_WIDTH}
-                  onChange={(width) => updatePane(pane.id, { width })}
-                  onReset={() => updatePane(pane.id, { width: DEFAULT_PANE_WIDTH })}
+                  onChange={(width) => updatePane(pane.id, { width, customWidth: true })}
+                  onReset={() => updatePane(pane.id, { customWidth: false })}
                   onActiveChange={setResizing}
                 />
               )}
