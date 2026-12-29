@@ -117,7 +117,7 @@ export default function App() {
       <header className="topbar">
         <div className="brand">
           <Avatar text="D" src={logo} size={28} />
-          <span className="brand-name">DedsiAi</span>
+          <span className="brand-name">{import.meta.env.DEV ? "DedsiAi Dev" : "DedsiAi"}</span>
         </div>
         <div className="topbar-status">
           {running.length > 0 && (

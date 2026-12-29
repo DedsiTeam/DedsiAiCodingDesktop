@@ -1,10 +1,16 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import "./ui";
 import App from "./App";
 import { startNotifications } from "./notify";
 import { useStore } from "./store";
 import "./styles.css";
+
+if (import.meta.env.DEV) {
+  document.title = "DedsiAiDesktop Dev";
+  void getCurrentWindow().setTitle("DedsiAiDesktop Dev").catch(() => {});
+}
 
 document.addEventListener("contextmenu", (event) => event.preventDefault(), true);
 

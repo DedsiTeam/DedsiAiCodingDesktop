@@ -98,6 +98,7 @@
 }
 .quota-head strong {
   white-space: nowrap;
+  color: var(--accent);
 }
 .quota-expiry {
   min-width: 0;
@@ -505,6 +506,14 @@
 .tool-detail {
   max-height: min(720px, 72vh);
   overflow-y: auto;
+}
+.process-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ui-collapsible__body:has(.process-steps) {
+  padding: 0 8px 8px;
 }
 .path-link {
   display: inline;

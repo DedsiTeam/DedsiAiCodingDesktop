@@ -1,7 +1,7 @@
 import { useState, type PointerEvent as ReactPointerEvent } from "react";
 import { ArrowLeftRight, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, Plus, X } from "lucide-react";
 import { Chat } from "../chat/Chat";
-import { AgentMark, STATUS_LABEL, StatusDot } from "../components/Agent";
+import { STATUS_LABEL, StatusDot } from "../components/Agent";
 import { AGENTS, projectName } from "../agents";
 import { useStore } from "../store";
 import type { Pane } from "../types";
@@ -51,12 +51,10 @@ export function PaneView({
               icon={pane.sidebarOpen ? <PanelLeftClose size={15} /> : <PanelLeftOpen size={15} />}
               onClick={() => updatePane(pane.id, { sidebarOpen: !pane.sidebarOpen })}
             />
-            <AgentMark agent={pane.agent!} />
             <div className="pane-title">
               <strong>{projectName(pane.projectPath!)}</strong>
               <span className="pane-sub">
                 {AGENTS[pane.agent!].name}
-                {pane.worktreePath && <em className="pane-state">隔离</em>}
                 {session && session.status !== "idle" && (
                   <em className={`pane-state ${session.status}`}>
                     <StatusDot status={session.status} />

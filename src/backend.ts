@@ -34,8 +34,6 @@ export const backend = {
   addProject: (path: string) => invoke<Project>("add_project", { path }),
   removeProject: (path: string) => invoke<void>("remove_project", { path }),
   listProjectFiles: (cwd: string, query: string) => invoke<string[]>("list_project_files", { cwd, query }),
-  ensureWorktree: (paneId: string, projectPath: string) =>
-    invoke<string | null>("ensure_worktree", { paneId, projectPath }),
   defaults: (agent: AgentId) => invoke<SessionConfig>("agent_defaults", { agent }),
   listSessions: (agent: AgentId, cwd: string) => invoke<SessionSummary[]>("list_sessions", { agent, cwd }),
   createSession: (agent: AgentId, cwd: string, project: string) =>

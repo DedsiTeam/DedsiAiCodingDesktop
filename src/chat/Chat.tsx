@@ -1,11 +1,56 @@
 import { useEffect, useRef } from "react";
+import { ListTree } from "lucide-react";
 import { AGENTS, projectName } from "../agents";
 import { AgentMark } from "../components/Agent";
 import { useStore } from "../store";
-import { isInteraction, type Session } from "../types";
-import { Button, EmptyState, Indicator } from "../ui";
+import { isInteraction, type ChatItem, type Session } from "../types";
+import { Button, Collapsible, EmptyState, Indicator } from "../ui";
 import { ChatItemView } from "./ChatItemView";
 import { Composer } from "./Composer";
+
+type ChatBlock = { kind: "item"; item: ChatItem } | { kind: "process"; id: string; items: ChatItem[] };
+
+function isProcessItem(item: ChatItem) {
+  return item.kind === "thought" || item.kind === "tool";
+}
+
+function groupChatItems(items: ChatItem[]): ChatBlock[] {
+  const blocks: ChatBlock[] = [];
+  for (const item of items) {
+    const last = blocks[blocks.length - 1];
+    if (isProcessItem(item) && last?.kind === "process") {
+      last.items.push(item);
+      continue;
+    }
+    if (isProcessItem(item)) {
+      blocks.push({ kind: "process", id: item.id, items: [item] });
+      continue;
+    }
+    blocks.push({ kind: "item", item });
+  }
+  return blocks;
+}
+
+function ProcessGroup({ items, sessionId }: { items: ChatItem[]; sessionId: string }) {
+  if (items.length === 1) return <ChatItemView item={items[0]} sessionId={sessionId} />;
+  const running = items.some(
+    (item) => (item.kind === "tool" && item.status === "running") || (item.kind === "thought" && item.streaming),
+  );
+  const failed = items.filter((item) => item.kind === "tool" && item.status === "failed").length;
+  return (
+    <Collapsible
+      icon={<ListTree size={13} />}
+      title={running ? `进行中 · ${items.length} 步` : `过程 · ${items.length} 步`}
+      extra={running ? <Indicator variant="loading" /> : failed > 0 ? <span className="muted">{failed} 失败</span> : undefined}
+    >
+      <div className="process-steps">
+        {items.map((item) => (
+          <ChatItemView key={item.id} item={item} sessionId={sessionId} />
+        ))}
+      </div>
+    </Collapsible>
+  );
+}
 
 export function Chat({ session }: { session: Session }) {
   const { send, loadSession } = useStore.getState();
@@ -71,9 +116,13 @@ export function Chat({ session }: { session: Session }) {
           </div>
         ) : (
           <div className="chat-items">
-            {session.items.map((item) => (
-              <ChatItemView key={item.id} item={item} sessionId={session.id} />
-            ))}
+            {groupChatItems(session.items).map((block) =>
+              block.kind === "process" ? (
+                <ProcessGroup key={block.id} items={block.items} sessionId={session.id} />
+              ) : (
+                <ChatItemView key={block.item.id} item={block.item} sessionId={session.id} />
+              ),
+            )}
             {pending && (
               <div className="chat-pending">
                 <Indicator variant="loading" />

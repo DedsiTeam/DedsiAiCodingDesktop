@@ -109,7 +109,7 @@ function SessionRow({ session, selected, onOpen }: { session: Session; selected:
 export function SessionList({ pane }: { pane: Pane }) {
   const sessions = useStore((s) => s.sessions);
   const { newSession, openSession } = useStore.getState();
-  const list = sessionsFor(sessions, pane.agent!, pane.projectPath!, pane.worktreePath);
+  const list = sessionsFor(sessions, pane.agent!, pane.projectPath!);
 
   return (
     <aside className="session-list">

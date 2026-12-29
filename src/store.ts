@@ -92,21 +92,11 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const samePath = (a: string, b: string) =>
   a.replace(/\//g, "\\").replace(/\\+$/, "").toLowerCase() === b.replace(/\//g, "\\").replace(/\\+$/, "").toLowerCase();
 
-const paneCwd = (pane: Pick<Pane, "worktreePath" | "projectPath">) => pane.worktreePath || pane.projectPath || "";
+const paneCwd = (pane: Pick<Pane, "projectPath">) => pane.projectPath || "";
 
-export function sessionsFor(
-  sessions: Record<string, Session>,
-  agent: AgentId,
-  projectPath: string,
-  worktreePath?: string | null,
-) {
+export function sessionsFor(sessions: Record<string, Session>, agent: AgentId, projectPath: string) {
   return Object.values(sessions)
-    .filter((s) => {
-      if (s.agent !== agent || s.projectPath !== projectPath) return false;
-      if (!worktreePath) return true;
-      const cwd = sessionCwd(s);
-      return samePath(cwd, projectPath) || samePath(cwd, worktreePath);
-    })
+    .filter((s) => s.agent === agent && s.projectPath === projectPath && samePath(sessionCwd(s), projectPath))
     .sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
@@ -238,25 +228,6 @@ export const useStore = create<State>((set, get) => {
     });
   };
 
-  const syncPaneSessions = async (agent: AgentId, projectPath: string, worktreePath: string | null) => {
-    await syncSessions(agent, projectPath, projectPath);
-    if (worktreePath && !samePath(worktreePath, projectPath)) {
-      await syncSessions(agent, projectPath, worktreePath);
-    }
-  };
-
-  const ensurePaneWorktree = async (paneId: string, projectPath: string) => {
-    try {
-      const worktreePath = await backend.ensureWorktree(paneId, projectPath);
-      get().updatePane(paneId, { worktreePath });
-      return worktreePath;
-    } catch (e) {
-      get().updatePane(paneId, { worktreePath: null });
-      fail(e);
-      return null;
-    }
-  };
-
   let received = 0;
   const queuedOf = (s: Session) => s.queued ?? [];
   /** Sends the first queued message after the session is idle or done. */
@@ -378,6 +349,7 @@ export const useStore = create<State>((set, get) => {
           panes: panes.map((p) => ({
             ...p,
             sessionId: null,
+            worktreePath: null,
             customWidth: p.customWidth ?? p.width !== LEGACY_PANE_WIDTH,
           })),
         });
@@ -407,14 +379,12 @@ export const useStore = create<State>((set, get) => {
         for (const p of panes) {
           if (!p.agent || !p.projectPath) continue;
           try {
-            const worktreePath = await ensurePaneWorktree(p.id, p.projectPath);
-            await syncPaneSessions(p.agent, p.projectPath, worktreePath);
-            const list = sessionsFor(get().sessions, p.agent, p.projectPath, worktreePath);
-            const cwd = worktreePath || p.projectPath;
+            await syncSessions(p.agent, p.projectPath);
+            const list = sessionsFor(get().sessions, p.agent, p.projectPath);
             const target =
               list.find((s) => s.remoteId && s.remoteId === p.sessionId) ??
               list[0] ??
-              addDraft(p.agent, p.projectPath, cwd);
+              addDraft(p.agent, p.projectPath);
             get().openSession(p.id, target.id);
           } catch (e) {
             const pane = get().panes.find((x) => x.id === p.id);
@@ -476,11 +446,10 @@ export const useStore = create<State>((set, get) => {
 
     bindPane: async (paneId, agent, projectPath) => {
       await get().addProject(projectPath);
-      const worktreePath = await ensurePaneWorktree(paneId, projectPath);
-      await syncPaneSessions(agent, projectPath, worktreePath);
-      const cwd = worktreePath || projectPath;
-      const target = sessionsFor(get().sessions, agent, projectPath, worktreePath)[0] ?? addDraft(agent, projectPath, cwd);
-      get().updatePane(paneId, { agent, projectPath, worktreePath });
+      await syncSessions(agent, projectPath);
+      const target =
+        sessionsFor(get().sessions, agent, projectPath)[0] ?? addDraft(agent, projectPath);
+      get().updatePane(paneId, { agent, projectPath, worktreePath: null });
       get().openSession(paneId, target.id);
     },
 
@@ -506,7 +475,7 @@ export const useStore = create<State>((set, get) => {
       const pane = get().panes.find((p) => p.id === paneId);
       if (!pane?.agent || !pane.projectPath) return;
       const cwd = paneCwd(pane);
-      const existing = sessionsFor(get().sessions, pane.agent, pane.projectPath, pane.worktreePath).find(
+      const existing = sessionsFor(get().sessions, pane.agent, pane.projectPath).find(
         (s) => !s.remoteId && !s.items.length && samePath(sessionCwd(s), cwd),
       );
       const s = existing ?? addDraft(pane.agent, pane.projectPath, cwd);
@@ -547,8 +516,7 @@ export const useStore = create<State>((set, get) => {
       if (!pane) {
         get().addPane();
         pane = get().panes[get().panes.length - 1];
-        get().updatePane(pane.id, { agent: s.agent, projectPath: s.projectPath });
-        void ensurePaneWorktree(pane.id, s.projectPath);
+        get().updatePane(pane.id, { agent: s.agent, projectPath: s.projectPath, worktreePath: null });
       }
       set({ maximized: null });
       get().openSession(pane.id, sessionId);
@@ -602,7 +570,7 @@ export const useStore = create<State>((set, get) => {
         delete sessions[id];
         const panes = st.panes.map((p) => {
           if (p.sessionId !== id) return p;
-          let next = sessionsFor(sessions, s.agent, s.projectPath, p.worktreePath)[0];
+          let next = sessionsFor(sessions, s.agent, s.projectPath)[0];
           if (!next) {
             next = draft(s.agent, s.projectPath, paneCwd(p) || s.projectPath);
             sessions[next.id] = next;

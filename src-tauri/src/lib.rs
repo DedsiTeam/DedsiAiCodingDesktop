@@ -4,7 +4,6 @@ mod mcp;
 mod quota;
 mod storage;
 mod tray;
-mod worktree;
 
 use agents::acp::AcpAdapter;
 use agents::*;
@@ -19,7 +18,6 @@ use tauri::{Emitter, Manager, RunEvent, State};
 struct AppState {
     storage: Storage,
     agents: HashMap<String, Arc<dyn AgentAdapter>>,
-    data_dir: std::path::PathBuf,
     mcp: Arc<mcp::McpCatalog>,
 }
 
@@ -89,17 +87,6 @@ async fn list_project_files(cwd: String, query: String) -> CmdResult<Vec<String>
     tauri::async_runtime::spawn_blocking(move || files::list_project_files(Path::new(&cwd), &query))
         .await
         .map_err(|e| e.to_string())?
-}
-
-#[tauri::command]
-async fn ensure_worktree(state: State<'_, AppState>, pane_id: String, project_path: String) -> CmdResult<Option<String>> {
-    let data_dir = state.data_dir.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        worktree::ensure_worktree(&data_dir, &pane_id, &project_path)
-            .map(|path| path.map(|p| p.to_string_lossy().into_owned()))
-    })
-    .await
-    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -391,7 +378,7 @@ pub fn run() {
             if agents::codex::find_executable().is_some() {
                 agents.insert("codex".into(), Arc::new(agents::codex::CodexAdapter::new(sink, mcp.clone())));
             }
-            app.manage(AppState { storage, agents, data_dir: dir, mcp });
+            app.manage(AppState { storage, agents, mcp });
             // 开发版窗口标题带 Dev，避免和安装版看混。
             if let (Some(window), Some(name)) = (app.get_webview_window("main"), app.config().product_name.clone()) {
                 let _ = window.set_title(&name);
@@ -407,7 +394,6 @@ pub fn run() {
             add_project,
             remove_project,
             list_project_files,
-            ensure_worktree,
             agent_defaults,
             list_sessions,
             create_session,

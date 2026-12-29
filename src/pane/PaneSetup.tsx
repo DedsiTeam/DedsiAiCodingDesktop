@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { Check, Folder, FolderOpen, FolderPlus, Trash2 } from "lucide-react";
+import { Check, Folder, FolderOpen, Trash2 } from "lucide-react";
 import { AGENT_LIST } from "../agents";
 import { backend } from "../backend";
 import { AgentMark } from "../components/Agent";
 import { sessionsFor, useStore } from "../store";
 import type { AgentId, Pane, Project } from "../types";
-import { Button, ChoiceCard, ConfirmDialog, IconButton, Indicator, Input, ListItem, SectionLabel } from "../ui";
+import { Button, ChoiceCard, ConfirmDialog, IconButton, Indicator, ListItem, SectionLabel } from "../ui";
 
 export function PaneSetup({ pane, onDone, onCancel }: { pane: Pane; onDone: () => void; onCancel?: () => void }) {
   const projects = useStore((s) => s.projects);
@@ -15,7 +15,6 @@ export function PaneSetup({ pane, onDone, onCancel }: { pane: Pane; onDone: () =
 
   const [agent, setAgent] = useState<AgentId>(pane.agent ?? available[0] ?? "grok");
   const [path, setPath] = useState<string | null>(pane.projectPath);
-  const [custom, setCustom] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<Project | null>(null);
@@ -38,7 +37,6 @@ export function PaneSetup({ pane, onDone, onCancel }: { pane: Pane; onDone: () =
       if (!target.trim()) return;
       const project = await addProject(target);
       setPath(project.path);
-      setCustom("");
     });
 
   const browse = async () => {
@@ -132,21 +130,6 @@ export function PaneSetup({ pane, onDone, onCancel }: { pane: Pane; onDone: () =
         >
           从列表中移除“<strong>{removing?.name}</strong>”吗？项目目录和会话文件会保留。正在使用该项目的面板会回到选择页。
         </ConfirmDialog>
-
-        <Input
-          dashed
-          prefix={<FolderPlus size={15} />}
-          suffix={
-            <Button variant="ghost" size="sm" disabled={!custom.trim() || busy} onClick={() => add(custom)}>
-              添加
-            </Button>
-          }
-          value={custom}
-          placeholder="输入项目目录路径"
-          aria-label="其他项目目录"
-          onChange={(e) => setCustom(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && add(custom)}
-        />
 
         {error && <p className="setup-error">{error}</p>}
 

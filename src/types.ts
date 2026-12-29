@@ -179,7 +179,7 @@ export interface Pane {
   id: string;
   agent: AgentId | null;
   projectPath: string | null;
-  /** Isolated checkout for this pane. Null means the agent uses projectPath. */
+  /** Kept so older saved panes still load. Panes now use projectPath directly. */
   worktreePath?: string | null;
   sessionId: string | null;
   width: number;
