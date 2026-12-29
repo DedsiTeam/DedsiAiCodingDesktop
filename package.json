@@ -9,7 +9,7 @@
     "check": "tsc --noEmit",
     "preview": "vite preview",
     "tauri": "tauri",
-    "app": "tauri dev",
+    "app": "tauri dev --config src-tauri/tauri.dev.conf.json",
     "app:build": "tauri build"
   },
   "dependencies": {

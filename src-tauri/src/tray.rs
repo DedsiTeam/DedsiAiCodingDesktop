@@ -18,8 +18,13 @@ pub fn setup(app: &App) -> tauri::Result<()> {
     let quit = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&show, &hide, &PredefinedMenuItem::separator(app)?, &quit])?;
 
+    let tooltip = app
+        .config()
+        .product_name
+        .clone()
+        .unwrap_or_else(|| "DedsiAiDesktop".into());
     let mut tray = TrayIconBuilder::with_id(TRAY_ID)
-        .tooltip("DedsiAiDesktop")
+        .tooltip(tooltip)
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {

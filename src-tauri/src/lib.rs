@@ -392,6 +392,10 @@ pub fn run() {
                 agents.insert("codex".into(), Arc::new(agents::codex::CodexAdapter::new(sink, mcp.clone())));
             }
             app.manage(AppState { storage, agents, data_dir: dir, mcp });
+            // 开发版窗口标题带 Dev，避免和安装版看混。
+            if let (Some(window), Some(name)) = (app.get_webview_window("main"), app.config().product_name.clone()) {
+                let _ = window.set_title(&name);
+            }
             tray::setup(app)?;
             disable_webview_menu(app);
             register_toast_identity(app);
