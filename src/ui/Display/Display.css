@@ -96,7 +96,7 @@
 .ui-code--filled {
   padding: 8px 10px;
   border-radius: 9px;
-  background: var(--g100);
+  background: #f6f8fb;
 }
 
 .ui-empty {

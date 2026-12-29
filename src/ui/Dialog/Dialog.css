@@ -9,6 +9,9 @@
   animation: ui-fade-in 0.15s ease-out;
 }
 .ui-dialog {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 48px);
   padding: 22px;
   border-radius: 20px;
   background: var(--white);
@@ -22,9 +25,20 @@
   font-weight: 650;
 }
 .ui-dialog__body {
+  min-height: 0;
+  overflow: auto;
   color: var(--g600);
   line-height: 1.7;
   overflow-wrap: anywhere;
+}
+.ui-dialog--diff {
+  width: 60dvw;
+  height: min(82dvh, calc(100dvh - 48px));
+}
+.ui-dialog--diff .ui-dialog__body {
+  display: flex;
+  flex: 1;
+  overflow: hidden;
 }
 .ui-dialog__body strong {
   color: var(--theme);

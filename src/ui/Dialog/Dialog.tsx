@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "../Button/Button";
+import { cx } from "../utils";
 import "./Dialog.css";
 
 export interface DialogProps {
@@ -9,13 +10,14 @@ export interface DialogProps {
   children: ReactNode;
   footer?: ReactNode;
   onClose: () => void;
-  width?: number;
+  width?: number | string;
+  className?: string;
   role?: "dialog" | "alertdialog";
 }
 
 const FOCUSABLE = "button:not(:disabled), input:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex='-1'])";
 
-function DialogPanel({ title, children, footer, onClose, width = 400, role = "dialog" }: Omit<DialogProps, "open">) {
+function DialogPanel({ title, children, footer, onClose, width = 400, className, role = "dialog" }: Omit<DialogProps, "open">) {
   const panelRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -52,12 +54,12 @@ function DialogPanel({ title, children, footer, onClose, width = 400, role = "di
     <div className="ui-dialog__overlay" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
       <div
         ref={panelRef}
-        className="ui-dialog"
+        className={cx("ui-dialog", className)}
         role={role}
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        style={{ width: `min(${width}px, calc(100vw - 32px))` }}
+        style={{ width: `min(${typeof width === "number" ? `${width}px` : width}, calc(100vw - 32px))` }}
       >
         <h3 id={titleId} className="ui-dialog__title">
           {title}

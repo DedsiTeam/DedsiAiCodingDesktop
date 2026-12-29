@@ -3,6 +3,8 @@ import "./theme.css";
 export { Button, IconButton, type ButtonProps, type IconButtonProps } from "./Button/Button";
 export { Collapsible, type CollapsibleProps } from "./Collapsible/Collapsible";
 export { CopyButton } from "./CopyButton/CopyButton";
+export { DiffView, type DiffViewProps } from "./DiffView/DiffView";
+export { parseDiff } from "./DiffView/parseDiff";
 export { ConfirmDialog, Dialog, type ConfirmDialogProps, type DialogProps } from "./Dialog/Dialog";
 export {
   ImagePreview,

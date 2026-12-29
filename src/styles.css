@@ -368,8 +368,9 @@
 .bubble {
   padding: 8px 13px;
   border-radius: 16px 16px 5px 16px;
-  background: var(--theme);
-  color: var(--white);
+  background: #e7eef6;
+  color: #1b2838;
+  border: 1px solid rgba(27, 40, 56, 0.08);
   line-height: 1.6;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -499,7 +500,7 @@
   overflow-wrap: anywhere;
 }
 .tool-detail {
-  max-height: 320px;
+  max-height: min(720px, 72vh);
   overflow-y: auto;
 }
 .plan {

@@ -17,7 +17,7 @@ import {
 import { backend } from "../backend";
 import { useStore } from "../store";
 import type { ChatItem, PermissionOption } from "../types";
-import { Button, CodeBlock, Collapsible, CopyButton, Indicator, Markdown, PreviewImage, Surface, cx } from "../ui";
+import { Button, CodeBlock, Collapsible, CopyButton, DiffView, Indicator, Markdown, PreviewImage, Surface, cx, parseDiff } from "../ui";
 import { PlanApprovalCard, QuestionCard } from "./Interaction";
 
 const TOOL_ICON = { read: FileText, edit: PencilLine, run: Terminal, search: Search, other: Wrench };
@@ -90,11 +90,13 @@ export const ChatItemView = memo(function ChatItemView({ item, sessionId }: { it
         ) : (
           <Check size={12} className="muted" />
         );
+      const outputDiff = Boolean(item.output && parseDiff(item.output));
+      const inputDiff = Boolean(item.input && parseDiff(item.input));
       return (
         <Collapsible icon={<Icon size={13} />} title={item.title} extra={extra}>
           <div className="tool-detail">
-            {item.input && <CodeBlock>{item.input}</CodeBlock>}
-            {item.output && <CodeBlock>{item.output}</CodeBlock>}
+            {item.input && !outputDiff && (inputDiff ? <DiffView text={item.input} /> : <CodeBlock>{item.input}</CodeBlock>)}
+            {item.output && (outputDiff ? <DiffView text={item.output} /> : <CodeBlock>{item.output}</CodeBlock>)}
             {!item.input && !item.output && <span className="muted">暂无详情</span>}
           </div>
         </Collapsible>

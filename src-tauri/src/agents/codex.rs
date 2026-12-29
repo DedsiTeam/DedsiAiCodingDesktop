@@ -607,9 +607,13 @@ fn tool_event(item: &Value, started: bool) -> Option<AgentEvent> {
                 .as_array()
                 .into_iter()
                 .flatten()
-                .filter_map(|change| change["diff"].as_str())
+                .filter_map(|change| {
+                    let body = change["diff"].as_str()?;
+                    let path = change["path"].as_str().unwrap_or_default();
+                    Some(if path.is_empty() { body.to_owned() } else { format!("{path}\n{body}") })
+                })
                 .collect::<Vec<_>>()
-                .join("\n");
+                .join("\n\n");
             ("edit", if paths.is_empty() { "修改文件".into() } else { paths.clone() }, paths, diff)
         }
         "mcpToolCall" | "dynamicToolCall" => (
