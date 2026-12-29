@@ -1,8 +1,9 @@
 import { useState, type PointerEvent as ReactPointerEvent } from "react";
-import { ArrowLeftRight, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, Plus, X } from "lucide-react";
+import { ArrowLeftRight, EyeOff, FolderOpen, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, Plus, X } from "lucide-react";
 import { Chat } from "../chat/Chat";
 import { STATUS_LABEL, StatusDot } from "../components/Agent";
 import { AGENTS, projectName } from "../agents";
+import { backend } from "../backend";
 import { useStore } from "../store";
 import type { Pane } from "../types";
 import { IconButton, Indicator, Surface, cx } from "../ui";
@@ -22,7 +23,7 @@ export function PaneView({
 }) {
   const session = useStore((s) => (pane.sessionId ? s.sessions[pane.sessionId] : undefined));
   const maximized = useStore((s) => s.maximized === pane.id);
-  const { closePane, updatePane, toggleMaximize, newSession } = useStore.getState();
+  const { closePane, hidePane, updatePane, toggleMaximize, newSession, setError } = useStore.getState();
   const [switching, setSwitching] = useState(false);
 
   const bound = pane.agent && pane.projectPath;
@@ -35,6 +36,7 @@ export function PaneView({
       className={cx("pane", dragging && "dragging")}
       style={fixedWidth && pane.customWidth ? { width: pane.width } : undefined}
       aria-label={bound ? `${AGENTS[pane.agent!].name} · ${projectName(pane.projectPath!)}` : "新面板"}
+      data-pane={pane.id}
       data-session={pane.sessionId ?? undefined}
     >
       <header
@@ -72,6 +74,15 @@ export function PaneView({
         )}
 
         <div className="pane-actions">
+          {bound && (
+            <IconButton
+              label="打开工作目录"
+              title={`打开工作目录：${pane.projectPath}`}
+              icon={<FolderOpen size={14} />}
+              onClick={() => void backend.openPath(pane.projectPath!).catch((e) => setError(String(e)))}
+            />
+          )}
+          {bound && <IconButton label="隐藏面板" icon={<EyeOff size={14} />} onClick={() => hidePane(pane.id)} />}
           {bound && !pane.sidebarOpen && (
             <IconButton label="新建会话" icon={<Plus size={15} />} onClick={() => newSession(pane.id)} />
           )}

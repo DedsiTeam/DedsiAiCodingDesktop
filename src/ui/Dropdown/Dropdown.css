@@ -13,8 +13,11 @@
   overflow-y: auto;
   padding: 5px;
   border-radius: 14px;
-  background: var(--white);
-  border: 1px solid var(--g300);
+  background: var(--glass-fill-strong);
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  outline: 1px solid rgba(28, 42, 68, 0.12);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
 }
 .ui-dropdown__label {
   padding: 5px 9px 4px;

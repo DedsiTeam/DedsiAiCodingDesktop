@@ -10,7 +10,7 @@
   padding: 7px 10px;
   border-radius: 10px;
   border: 1px solid var(--hair);
-  background: var(--white);
+  background: rgba(255, 255, 255, 0.5);
   text-align: left;
   color: var(--g700);
   transition: border-color 0.15s, background 0.15s;

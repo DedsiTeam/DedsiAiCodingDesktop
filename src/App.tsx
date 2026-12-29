@@ -1,10 +1,11 @@
 import { Fragment, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { Plus } from "lucide-react";
+import { Eye, Plus } from "lucide-react";
 import { StatusDot } from "./components/Agent";
 import { LayoutMenu } from "./LayoutMenu";
 import { McpPanel } from "./McpPanel";
 import { defaultPaneWidth } from "./agents";
 import logo from "./assets/logo.png";
+import { HiddenPanes } from "./pane/HiddenPanes";
 import { PaneView } from "./pane/PaneView";
 import { QuotaPanel } from "./QuotaPanel";
 import { useStore } from "./store";
@@ -22,7 +23,7 @@ export default function App() {
   const sessions = useStore((s) => s.sessions);
   const maximized = useStore((s) => s.maximized);
   const layout = useStore((s) => s.layout);
-  const { addPane, updatePane, movePane, focusSession, setLayout } = useStore.getState();
+  const { addPane, showPanes, updatePane, movePane, focusSession, setLayout } = useStore.getState();
 
   const rowRef = useRef<HTMLDivElement>(null);
   const [resizing, setResizing] = useState(false);
@@ -82,16 +83,19 @@ export default function App() {
         return inX && inY;
       });
       if (target < 0) return;
-      const from = useStore.getState().panes.findIndex((p) => p.id === id);
-      if (target === from) return;
+      // DOM indexes skip hidden panes, so map the target back to its place in the full list.
+      const list = useStore.getState().panes;
+      const from = list.findIndex((p) => p.id === id);
+      const to = list.findIndex((p) => p.id === els[target].dataset.pane);
+      if (to < 0 || to === from) return;
       if (layout !== "row") {
-        movePane(id, target);
+        movePane(id, to);
         return;
       }
       // Swap only after crossing the neighbour's midpoint, so panes of different widths don't flicker.
       const r = els[target].getBoundingClientRect();
       const mid = r.left + r.width / 2;
-      if ((target > from && ev.clientX > mid) || (target < from && ev.clientX < mid)) movePane(id, target);
+      if ((to > from && ev.clientX > mid) || (to < from && ev.clientX < mid)) movePane(id, to);
     };
     const up = () => {
       setDragging(null);
@@ -104,7 +108,8 @@ export default function App() {
     window.addEventListener("pointercancel", up);
   };
 
-  const visible = maximized ? panes.filter((p) => p.id === maximized) : panes;
+  const shown = panes.filter((p) => !p.hidden);
+  const visible = maximized ? shown.filter((p) => p.id === maximized) : shown;
   const mode = maximized ? "single" : layout;
   const newPaneButton = (
     <Button variant="primary" icon={<Plus size={15} />} onClick={addPane}>
@@ -158,6 +163,20 @@ export default function App() {
             </EmptyState>
           </Surface>
         </div>
+      ) : shown.length === 0 ? (
+        <div className="empty-app">
+          <Surface variant="glass" className="empty-card">
+            <EmptyState
+              icon={<Avatar text="D" src={logo} size={48} />}
+              title={`${panes.length} 个面板已隐藏`}
+              description="隐藏的面板会继续运行，可以随时重新打开。"
+            >
+              <Button variant="primary" icon={<Eye size={15} />} onClick={() => showPanes()}>
+                {panes.length > 1 ? "全部打开" : "打开面板"}
+              </Button>
+            </EmptyState>
+          </Surface>
+        </div>
       ) : (
         <main className={`pane-row layout-${mode}`} ref={rowRef}>
           {visible.map((pane) => (
@@ -182,6 +201,7 @@ export default function App() {
           ))}
         </main>
       )}
+      {ready && <HiddenPanes />}
       <Toast message={error} onClose={closeError} />
     </div>
   );

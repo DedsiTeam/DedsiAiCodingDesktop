@@ -5,14 +5,14 @@
   min-height: 36px;
   padding: 3px 4px 3px 11px;
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.7);
-  border: 1px solid var(--hair);
+  background: rgba(255, 255, 255, 0.42);
+  border: 1px solid rgba(255, 255, 255, 0.66);
   color: var(--g500);
   transition: border-color 0.15s;
 }
 .ui-input:focus-within {
   border-color: var(--theme-line);
-  background: var(--white);
+  background: rgba(255, 255, 255, 0.72);
 }
 .ui-input--dashed {
   border-style: dashed;

@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "app": "tauri dev --config src-tauri/tauri.dev.conf.json",
-    "app:build": "tauri build"
+    "app:build": "tauri build",
+    "build:exe": "powershell -NoProfile -ExecutionPolicy Bypass -File build-exe.ps1"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.13.0",

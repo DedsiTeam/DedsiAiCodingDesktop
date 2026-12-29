@@ -186,6 +186,8 @@ export interface Pane {
   /** False while the pane still uses the default half-window width. */
   customWidth?: boolean;
   sidebarOpen: boolean;
+  /** Hidden panes keep their place and session, which keeps running in the background. */
+  hidden?: boolean;
 }
 
 export type AgentEvent =

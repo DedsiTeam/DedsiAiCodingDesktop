@@ -36,6 +36,9 @@ interface State {
   setLayout: (layout: LayoutMode) => void;
   addPane: () => void;
   closePane: (id: string) => void;
+  hidePane: (id: string) => void;
+  /** Shows the given hidden panes, or all of them when no ids are passed. */
+  showPanes: (ids?: string[]) => void;
   updatePane: (id: string, patch: Partial<Pane>) => void;
   movePane: (id: string, toIndex: number) => void;
   equalize: () => void;
@@ -267,7 +270,7 @@ export const useStore = create<State>((set, get) => {
             const items = settle(s.items);
             const notice = event.error ?? STOP_NOTICE[event.stopReason];
             if (notice) items.push({ id: uid("n"), kind: "notice", text: notice, error: !!event.error });
-            const visible = st.panes.some((p) => p.sessionId === id);
+            const visible = st.panes.some((p) => p.sessionId === id && !p.hidden);
             const next = { ...s, items, status: visible ? "idle" : "done", updatedAt: Date.now() } as Session;
             sessions[id] = next;
             if (s.status === "running" || s.status === "waiting") {
@@ -426,6 +429,26 @@ export const useStore = create<State>((set, get) => {
         maximized: st.maximized === id ? null : st.maximized,
       })),
 
+    hidePane: (id) =>
+      set((st) => ({
+        panes: st.panes.map((p) => (p.id === id ? { ...p, hidden: true } : p)),
+        maximized: st.maximized === id ? null : st.maximized,
+      })),
+
+    showPanes: (ids) => {
+      const targets = get().panes.filter((p) => p.hidden && (!ids || ids.includes(p.id)));
+      if (!targets.length) return;
+      set((st) => ({
+        panes: st.panes.map((p) => (targets.includes(p) ? { ...p, hidden: false } : p)),
+        maximized: null,
+      }));
+      for (const p of targets) {
+        if (p.sessionId && get().sessions[p.sessionId]?.status === "done") {
+          patchSession(p.sessionId, () => ({ status: "idle" }));
+        }
+      }
+    },
+
     updatePane: (id, patch) =>
       set((st) => ({ panes: st.panes.map((p) => (p.id === id ? { ...p, ...patch } : p)) })),
 
@@ -466,7 +489,9 @@ export const useStore = create<State>((set, get) => {
       set((st) => ({
         projects: st.projects.filter((p) => !same(p.path)),
         panes: st.panes.map((p) =>
-          same(p.projectPath) ? { ...p, agent: null, projectPath: null, sessionId: null, worktreePath: null } : p,
+          same(p.projectPath)
+            ? { ...p, agent: null, projectPath: null, sessionId: null, worktreePath: null, hidden: false }
+            : p,
         ),
       }));
     },
@@ -510,15 +535,18 @@ export const useStore = create<State>((set, get) => {
       const { sessions, panes } = get();
       const s = sessions[sessionId];
       if (!s) return;
+      // Prefer a visible pane so a hidden one is only brought back when needed.
+      const ordered = [...panes.filter((p) => !p.hidden), ...panes.filter((p) => p.hidden)];
       let pane =
-        panes.find((p) => p.sessionId === sessionId) ??
-        panes.find((p) => p.agent === s.agent && p.projectPath === s.projectPath);
+        ordered.find((p) => p.sessionId === sessionId) ??
+        ordered.find((p) => p.agent === s.agent && p.projectPath === s.projectPath);
       if (!pane) {
         get().addPane();
         pane = get().panes[get().panes.length - 1];
         get().updatePane(pane.id, { agent: s.agent, projectPath: s.projectPath, worktreePath: null });
       }
       set({ maximized: null });
+      if (pane.hidden) get().updatePane(pane.id, { hidden: false });
       get().openSession(pane.id, sessionId);
     },
 

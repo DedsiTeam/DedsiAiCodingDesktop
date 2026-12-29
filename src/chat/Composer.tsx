@@ -156,7 +156,7 @@ export function Composer({ session, onSend }: { session: Session; onSend: (text:
       return;
     }
     if (name === "new") {
-      const pane = store.panes.find((item) => item.sessionId === session.id);
+      const pane = store.panes.find((item) => item.sessionId === session.id && !item.hidden);
       if (pane) store.newSession(pane.id);
       clear();
       return;

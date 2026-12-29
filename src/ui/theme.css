@@ -1,24 +1,27 @@
 :root {
   --theme: #0b132b;
   --theme-hover: rgba(11, 19, 43, 0.88);
-  --theme-line: rgba(11, 19, 43, 0.3);
+  --theme-line: rgba(11, 19, 43, 0.28);
   --white: #ffffff;
   --g50: #f7f7f8;
   --g100: #efeff1;
   --g200: #e3e3e6;
   --g300: #cfcfd4;
   --g400: #a6a6ad;
-  --g500: #7d7d85;
-  --g600: #5c5c64;
-  --g700: #3f3f46;
-  --line: rgba(255, 255, 255, 0.9);
-  --hair: rgba(0, 0, 0, 0.08);
-  --hover: rgba(0, 0, 0, 0.05);
-  --radius: 22px;
+  --g500: #6e6e73;
+  --g600: #3a3a3c;
+  --g700: #1c1c1e;
+  --line: rgba(255, 255, 255, 0.72);
+  --hair: rgba(255, 255, 255, 0.46);
+  --hover: rgba(255, 255, 255, 0.42);
+  --radius: 14px;
+  --glass-blur: blur(44px) saturate(210%);
+  --glass-fill: linear-gradient(165deg, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.18) 48%, rgba(255, 255, 255, 0.28));
+  --glass-fill-strong: linear-gradient(180deg, rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0.46));
   --mono: "Cascadia Code", Consolas, monospace;
   font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
   font-size: 13px;
-  color: var(--theme);
+  color: var(--g700);
   -webkit-font-smoothing: antialiased;
 }
 
@@ -32,7 +35,7 @@ body,
   margin: 0;
   height: 100%;
   overflow: hidden;
-  background: var(--g100);
+  background: #e7eef6;
 }
 
 button,

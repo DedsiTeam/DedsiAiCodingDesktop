@@ -8,8 +8,10 @@
   border-radius: 11px;
   font-weight: 550;
   white-space: nowrap;
-  background: rgba(255, 255, 255, 0.8);
-  border: 1px solid var(--hair);
+  background: rgba(255, 255, 255, 0.46);
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
   transition: background 0.15s, color 0.15s, transform 0.15s;
 }
 .ui-btn > svg {
@@ -20,18 +22,18 @@
   text-overflow: ellipsis;
 }
 .ui-btn:hover:not(:disabled) {
-  background: var(--white);
+  background: rgba(255, 255, 255, 0.72);
 }
 .ui-btn:active:not(:disabled) {
   transform: scale(0.98);
 }
 .ui-btn--primary {
-  background: var(--theme);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0) 42%), var(--theme);
   color: var(--white);
-  border-color: var(--theme);
+  border-color: rgba(255, 255, 255, 0.18);
 }
 .ui-btn--primary:hover:not(:disabled) {
-  background: var(--theme-hover);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 42%), var(--theme-hover);
 }
 .ui-btn--ghost {
   background: transparent;
@@ -72,7 +74,7 @@
 }
 .ui-icon-btn:hover:not(:disabled),
 .ui-icon-btn.is-active {
-  background: var(--hover);
+  background: rgba(255, 255, 255, 0.55);
   color: var(--theme);
 }
 .ui-icon-btn--sm {

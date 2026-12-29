@@ -49,7 +49,7 @@ export function startNotifications() {
 }
 
 async function lookingAt(sessionId: string) {
-  const shown = useStore.getState().panes.some((pane) => pane.sessionId === sessionId);
+  const shown = useStore.getState().panes.some((pane) => pane.sessionId === sessionId && !pane.hidden);
   if (!shown) return false;
   const win = getCurrentWindow();
   const [visible, focused, minimized] = await Promise.all([win.isVisible(), win.isFocused(), win.isMinimized()]);
