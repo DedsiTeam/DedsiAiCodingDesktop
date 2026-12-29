@@ -247,7 +247,7 @@ fn normalize(servers: Vec<McpServer>) -> Result<Vec<McpServer>> {
 }
 
 fn clean_project(path: Option<String>) -> Option<String> {
-    path.map(|value| value.trim().replace('/', "\\")).filter(|value| !value.is_empty())
+    path.map(|value| crate::native_separators(value.trim())).filter(|value| !value.is_empty())
 }
 
 fn clean_pairs(pairs: Vec<Pair>) -> Vec<Pair> {

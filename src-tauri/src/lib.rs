@@ -1,5 +1,7 @@
 mod agents;
 mod files;
+#[cfg(target_os = "macos")]
+mod macos;
 mod mcp;
 mod quota;
 mod storage;
@@ -55,11 +57,17 @@ fn save_workspace(state: State<AppState>, workspace: Value) -> CmdResult<()> {
     state.storage.set("workspace", &workspace).map_err(err)
 }
 
+fn native_separators(path: &str) -> String {
+    if cfg!(windows) { path.replace('/', "\\") } else { path.to_owned() }
+}
+
 #[tauri::command]
 fn add_project(state: State<AppState>, path: String) -> CmdResult<Project> {
     let trimmed = path.trim().trim_matches('"');
-    let mut clean = trimmed.replace('/', "\\");
-    while clean.len() > 3 && clean.ends_with('\\') {
+    let mut clean = native_separators(trimmed);
+    // 保留根目录：Windows 的 C:\ 和 Unix 的 /。
+    let root_len = if cfg!(windows) { 3 } else { 1 };
+    while clean.len() > root_len && clean.ends_with(std::path::MAIN_SEPARATOR) {
         clean.pop();
     }
     let p = Path::new(&clean);
@@ -78,7 +86,7 @@ fn add_project(state: State<AppState>, path: String) -> CmdResult<Project> {
 
 #[tauri::command]
 fn remove_project(state: State<AppState>, path: String) -> CmdResult<()> {
-    let clean = path.trim().trim_matches('"').replace('/', "\\");
+    let clean = native_separators(path.trim().trim_matches('"'));
     state.storage.remove_project(&clean).map_err(err)
 }
 
@@ -255,6 +263,8 @@ fn reveal_path(path: &Path) -> CmdResult<()> {
                 .map_err(|e| e.to_string())?;
         }
     }
+    #[cfg(target_os = "macos")]
+    macos::reveal(path)?;
     Ok(())
 }
 
@@ -289,6 +299,8 @@ fn open_link(url: String) -> CmdResult<()> {
             .spawn()
             .map_err(|e| e.to_string())?;
     }
+    #[cfg(target_os = "macos")]
+    macos::open_url(parsed.as_str())?;
     Ok(())
 }
 
@@ -341,6 +353,8 @@ fn reveal_main(app: tauri::AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(target_os = "macos")]
+    macos::inherit_shell_path();
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| tray::show_main(app)))
         .plugin(tauri_plugin_dialog::init())
@@ -434,6 +448,9 @@ pub fn run() {
                     }
                     app.exit(0);
                 }
+                // 关闭窗口后应用仍在后台，点击程序坞图标时重新显示。
+                #[cfg(target_os = "macos")]
+                RunEvent::Reopen { .. } => tray::show_main(app),
                 RunEvent::Exit => {
                     for agent in app.state::<AppState>().agents.values() {
                         agent.shutdown();

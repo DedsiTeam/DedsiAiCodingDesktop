@@ -11,7 +11,8 @@
     "tauri": "tauri",
     "app": "tauri dev --config src-tauri/tauri.dev.conf.json",
     "app:build": "tauri build",
-    "build:exe": "powershell -NoProfile -ExecutionPolicy Bypass -File build-exe.ps1"
+    "build:exe": "powershell -NoProfile -ExecutionPolicy Bypass -File build-exe.ps1",
+    "build:dmg": "bash build-dmg.sh"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.13.0",
