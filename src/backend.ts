@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
-import type { AgentEvent, AgentId, InteractionReply, Project, Quota, SessionConfig } from "./types";
+import type { AgentEvent, AgentId, InteractionReply, McpServer, McpStatus, Project, Quota, SessionConfig, SlashCommand } from "./types";
 
 export interface SessionSummary {
   id: string;
@@ -13,6 +13,7 @@ export interface OpenedSession {
   id: string;
   config: SessionConfig;
   history: AgentEvent[];
+  commands: SlashCommand[];
 }
 
 export interface SessionEvent {
@@ -31,14 +32,24 @@ export const backend = {
     invoke<{ workspace: unknown; projects: Project[]; available: AgentId[] }>("bootstrap"),
   saveWorkspace: (workspace: unknown) => invoke<void>("save_workspace", { workspace }),
   addProject: (path: string) => invoke<Project>("add_project", { path }),
+  removeProject: (path: string) => invoke<void>("remove_project", { path }),
+  listProjectFiles: (cwd: string, query: string) => invoke<string[]>("list_project_files", { cwd, query }),
+  ensureWorktree: (paneId: string, projectPath: string) =>
+    invoke<string | null>("ensure_worktree", { paneId, projectPath }),
   defaults: (agent: AgentId) => invoke<SessionConfig>("agent_defaults", { agent }),
   listSessions: (agent: AgentId, cwd: string) => invoke<SessionSummary[]>("list_sessions", { agent, cwd }),
-  createSession: (agent: AgentId, cwd: string) => invoke<OpenedSession>("create_session", { agent, cwd }),
-  loadSession: (agent: AgentId, id: string, cwd: string) =>
-    invoke<OpenedSession>("load_session", { agent, id, cwd }),
+  createSession: (agent: AgentId, cwd: string, project: string) =>
+    invoke<OpenedSession>("create_session", { agent, cwd, project }),
+  loadSession: (agent: AgentId, id: string, cwd: string, project: string) =>
+    invoke<OpenedSession>("load_session", { agent, id, cwd, project }),
+  listMcp: () => invoke<McpServer[]>("list_mcp"),
+  saveMcp: (servers: McpServer[]) => invoke<McpServer[]>("save_mcp", { servers }),
+  mcpStatus: () => invoke<McpStatus[]>("mcp_status"),
   send: (agent: AgentId, id: string, text: string, images: ImageInput[]) =>
     invoke<void>("send_prompt", { agent, id, text, images }),
   cancel: (agent: AgentId, id: string) => invoke<void>("cancel_prompt", { agent, id }),
+  compact: (agent: AgentId, id: string) => invoke<void>("compact_session", { agent, id }),
+  review: (agent: AgentId, id: string, instructions: string) => invoke<void>("review_session", { agent, id, instructions }),
   respond: (agent: AgentId, requestId: string, optionId: string) =>
     invoke<void>("respond_permission", { agent, requestId, optionId }),
   reply: (agent: AgentId, requestId: string, reply: InteractionReply) =>
@@ -55,6 +66,7 @@ export const backend = {
   remove: (agent: AgentId, id: string, cwd: string) => invoke<void>("delete_session", { agent, id, cwd }),
   quota: (agent: AgentId) => invoke<Quota>("agent_quota", { agent }),
   openLink: (url: string) => invoke<void>("open_link", { url }),
+  openPath: (path: string) => invoke<void>("open_path", { path }),
   reveal: () => invoke<void>("reveal_main"),
   onEvent: (handler: (e: SessionEvent) => void) => listen<SessionEvent>("agent-event", (e) => handler(e.payload)),
   pickFolder: async () => {

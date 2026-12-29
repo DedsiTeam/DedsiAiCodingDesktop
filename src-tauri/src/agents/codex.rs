@@ -1,6 +1,7 @@
 use super::acp::home_dir;
 use super::jsonrpc::{Incoming, RpcClient};
 use super::*;
+use crate::mcp::McpCatalog;
 use anyhow::{anyhow, bail, Result};
 use async_trait::async_trait;
 use base64::Engine;
@@ -82,6 +83,8 @@ enum Pending {
     Decision { rpc_id: Value, legacy: bool },
     Permissions { rpc_id: Value, requested: Value },
     Question { rpc_id: Value, ids: Vec<(String, String)> },
+    /// Codex 调用 MCP 工具前会发来确认，不能直接拒绝。
+    Elicit { rpc_id: Value },
 }
 
 struct Live {
@@ -104,6 +107,8 @@ struct Inner {
     live: Mutex<Option<Arc<RpcClient>>>,
     state: Mutex<State>,
     defaults: tokio::sync::Mutex<Option<SessionConfig>>,
+    mcp: Arc<McpCatalog>,
+    projects: Mutex<HashMap<String, String>>,
 }
 
 pub struct CodexAdapter {
@@ -111,7 +116,7 @@ pub struct CodexAdapter {
 }
 
 impl CodexAdapter {
-    pub fn new(sink: EventSink) -> Self {
+    pub fn new(sink: EventSink, mcp: Arc<McpCatalog>) -> Self {
         Self {
             inner: Arc::new(Inner {
                 sink,
@@ -119,6 +124,8 @@ impl CodexAdapter {
                 live: Mutex::new(None),
                 state: Mutex::new(State::default()),
                 defaults: tokio::sync::Mutex::new(None),
+                mcp,
+                projects: Mutex::default(),
             }),
         }
     }
@@ -253,13 +260,15 @@ impl Inner {
                 return Ok(config);
             }
         }
-        let opened = self.resume(id, cwd.unwrap_or("")).await?;
+        let project = self.projects.lock().unwrap().get(id).cloned().unwrap_or_else(|| cwd.unwrap_or("").to_owned());
+        let opened = self.resume(id, cwd.unwrap_or(""), &project).await?;
         Ok(opened.config)
     }
 
-    async fn resume(self: &Arc<Self>, id: &str, cwd: &str) -> Result<OpenedSession> {
+    async fn resume(self: &Arc<Self>, id: &str, cwd: &str, project: &str) -> Result<OpenedSession> {
         let rpc = self.rpc().await?;
-        let mut params = json!({ "threadId": id });
+        // 恢复会话时也要带上当前连接器，否则停用后的旧会话仍会连上。
+        let mut params = json!({ "threadId": id, "config": self.mcp.codex_config(project) });
         if !cwd.is_empty() {
             params["cwd"] = json!(cwd);
         }
@@ -281,8 +290,9 @@ impl Inner {
             }
         }
         let history = history_of(&resumed["thread"]);
+        self.projects.lock().unwrap().insert(id.to_owned(), project.to_owned());
         self.remember(id, config.clone());
-        Ok(OpenedSession { id: id.to_owned(), config, history })
+        Ok(OpenedSession { id: id.to_owned(), config, history, commands: codex_commands() })
     }
 
     async fn apply_settings(self: &Arc<Self>, id: &str, mut config: SessionConfig) -> Result<SessionConfig> {
@@ -358,7 +368,7 @@ impl Inner {
                 }
             }
             "item/started" => {
-                if let Some(event) = tool_event(&params["item"], true) {
+                if let Some(event) = special_item(&params["item"], true).or_else(|| tool_event(&params["item"], true)) {
                     self.emit(session_id, event);
                 }
             }
@@ -448,8 +458,16 @@ impl Inner {
                     );
                 }
             }
+            Some("exitedReviewMode") => {
+                if let Some(text) = item["review"].as_str().filter(|text| !text.is_empty()) {
+                    self.emit(session_id, AgentEvent::Text { text: text.to_owned() });
+                }
+                if let Some(event) = special_item(item, false) {
+                    self.emit(session_id, event);
+                }
+            }
             _ => {
-                if let Some(event) = tool_event(item, false) {
+                if let Some(event) = special_item(item, false).or_else(|| tool_event(item, false)) {
                     self.emit(session_id, event);
                 }
             }
@@ -548,7 +566,17 @@ impl Inner {
                 let _ = self.respond(&rpc_id, json!({ "currentTimeAt": now }));
             }
             "mcpServer/elicitation/request" => {
-                let _ = self.respond(&rpc_id, json!({ "action": "decline", "content": null, "_meta": null }));
+                // 直接 decline 会让 MyWorkTodos 这类工具调用失败，改成弹出允许或拒绝。
+                let request_id = self.request_key();
+                let server = params["serverName"].as_str().unwrap_or("MCP");
+                let tool = params["_meta"]["tool_name"].as_str().unwrap_or("");
+                let title = if tool.is_empty() { format!("允许 {server}") } else { format!("允许 {server} · {tool}") };
+                let detail = params["message"].as_str().unwrap_or("").to_owned();
+                self.state.lock().unwrap().pending.insert(request_id.clone(), Pending::Elicit { rpc_id });
+                self.emit(
+                    &session_id,
+                    AgentEvent::Permission { request_id, title, detail, options: approval_options() },
+                );
             }
             "item/tool/call" => {
                 let _ = self.respond(&rpc_id, json!({ "contentItems": [], "success": false }));
@@ -576,6 +604,24 @@ fn reasoning_text(item: &Value) -> String {
         return summary;
     }
     item["content"].as_array().into_iter().flatten().filter_map(Value::as_str).collect::<Vec<_>>().join("\n")
+}
+
+fn special_item(item: &Value, started: bool) -> Option<AgentEvent> {
+    let id = item["id"].as_str()?.to_owned();
+    let (title, input) = match item["type"].as_str()? {
+        "contextCompaction" => ("压缩上下文", "压缩当前会话"),
+        "enteredReviewMode" => ("代码审查", item["review"].as_str().unwrap_or("审查当前改动")),
+        "exitedReviewMode" => ("代码审查", item["review"].as_str().unwrap_or("审查当前改动")),
+        _ => return None,
+    };
+    Some(AgentEvent::Tool {
+        id,
+        tool: Some("other".into()),
+        title: Some(title.into()),
+        status: Some(if started { "running" } else { "done" }.into()),
+        input: Some(input.to_owned()),
+        output: None,
+    })
 }
 
 fn tool_event(item: &Value, started: bool) -> Option<AgentEvent> {
@@ -701,8 +747,13 @@ fn history_of(thread: &Value) -> Vec<AgentEvent> {
                         });
                     }
                 }
+                Some("exitedReviewMode") => {
+                    if let Some(text) = item["review"].as_str().filter(|text| !text.is_empty()) {
+                        history.push(AgentEvent::Text { text: text.to_owned() });
+                    }
+                }
                 _ => {
-                    if let Some(event) = tool_event(item, false) {
+                    if let Some(event) = special_item(item, false).or_else(|| tool_event(item, false)) {
                         history.push(event);
                     }
                 }
@@ -781,7 +832,7 @@ impl AgentAdapter for CodexAdapter {
         Ok(sessions)
     }
 
-    async fn create_session(&self, cwd: &str) -> Result<OpenedSession> {
+    async fn create_session(&self, cwd: &str, project: &str) -> Result<OpenedSession> {
         let rpc = self.inner.rpc().await?;
         let config = self.inner.load_defaults().await?;
         let permission = config.permission.clone().unwrap_or_else(|| ":workspace".into());
@@ -793,10 +844,13 @@ impl AgentAdapter for CodexAdapter {
                     "model": config.model,
                     "permissions": permission,
                     "approvalPolicy": approval_policy(&permission),
+                    // 用点号键只改本应用管理的服务，避免整表覆盖 Codex 自己的配置。
+                    "config": self.inner.mcp.codex_config(project),
                 }),
             )
             .await?;
         let id = started["thread"]["id"].as_str().ok_or_else(|| anyhow!("Codex 没有返回会话"))?.to_owned();
+        self.inner.projects.lock().unwrap().insert(id.clone(), project.to_owned());
         let mut config = config;
         if let Some(model) = text_of(&started["model"]) {
             config.model = Some(model.clone());
@@ -807,11 +861,11 @@ impl AgentAdapter for CodexAdapter {
         }
         self.inner.remember(&id, config.clone());
         let config = self.inner.apply_settings(&id, config.clone()).await.unwrap_or(config);
-        Ok(OpenedSession { id, config, history: Vec::new() })
+        Ok(OpenedSession { id, config, history: Vec::new(), commands: codex_commands() })
     }
 
-    async fn load_session(&self, id: &str, cwd: &str) -> Result<OpenedSession> {
-        self.inner.resume(id, cwd).await
+    async fn load_session(&self, id: &str, cwd: &str, project: &str) -> Result<OpenedSession> {
+        self.inner.resume(id, cwd, project).await
     }
 
     async fn prompt(&self, id: &str, text: String, images: Vec<ImageInput>) -> Result<()> {
@@ -859,6 +913,29 @@ impl AgentAdapter for CodexAdapter {
         Ok(())
     }
 
+    async fn compact_session(&self, id: &str) -> Result<()> {
+        self.inner.ensure(id, None).await?;
+        let rpc = self.inner.rpc().await?;
+        rpc.request("thread/compact/start", json!({ "threadId": id })).await?;
+        Ok(())
+    }
+
+    async fn review_session(&self, id: &str, instructions: &str) -> Result<()> {
+        self.inner.ensure(id, None).await?;
+        let rpc = self.inner.rpc().await?;
+        let target = if instructions.trim().is_empty() {
+            json!({ "type": "uncommittedChanges" })
+        } else {
+            json!({ "type": "custom", "instructions": instructions.trim() })
+        };
+        rpc.request(
+            "review/start",
+            json!({ "threadId": id, "delivery": "inline", "target": target }),
+        )
+        .await?;
+        Ok(())
+    }
+
     async fn respond_permission(&self, request_id: &str, option_id: &str) -> Result<()> {
         let pending = self.inner.state.lock().unwrap().pending.remove(request_id).ok_or_else(|| anyhow!("该请求已处理"))?;
         match pending {
@@ -873,6 +950,16 @@ impl AgentAdapter for CodexAdapter {
                     json!(option_id)
                 };
                 self.inner.respond(&rpc_id, json!({ "decision": decision }))
+            }
+            Pending::Elicit { rpc_id } => {
+                let accepted = option_id != "decline";
+                self.inner.respond(
+                    &rpc_id,
+                    json!({
+                        "action": if accepted { "accept" } else { "decline" },
+                        "content": if accepted { json!({}) } else { Value::Null },
+                    }),
+                )
             }
             Pending::Permissions { rpc_id, requested } => {
                 let (permissions, scope) = match option_id {

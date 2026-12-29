@@ -1,7 +1,10 @@
 mod agents;
+mod files;
+mod mcp;
 mod quota;
 mod storage;
 mod tray;
+mod worktree;
 
 use agents::acp::AcpAdapter;
 use agents::*;
@@ -16,6 +19,8 @@ use tauri::{Emitter, Manager, RunEvent, State};
 struct AppState {
     storage: Storage,
     agents: HashMap<String, Arc<dyn AgentAdapter>>,
+    data_dir: std::path::PathBuf,
+    mcp: Arc<mcp::McpCatalog>,
 }
 
 impl AppState {
@@ -74,6 +79,30 @@ fn add_project(state: State<AppState>, path: String) -> CmdResult<Project> {
 }
 
 #[tauri::command]
+fn remove_project(state: State<AppState>, path: String) -> CmdResult<()> {
+    let clean = path.trim().trim_matches('"').replace('/', "\\");
+    state.storage.remove_project(&clean).map_err(err)
+}
+
+#[tauri::command]
+async fn list_project_files(cwd: String, query: String) -> CmdResult<Vec<String>> {
+    tauri::async_runtime::spawn_blocking(move || files::list_project_files(Path::new(&cwd), &query))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn ensure_worktree(state: State<'_, AppState>, pane_id: String, project_path: String) -> CmdResult<Option<String>> {
+    let data_dir = state.data_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        worktree::ensure_worktree(&data_dir, &pane_id, &project_path)
+            .map(|path| path.map(|p| p.to_string_lossy().into_owned()))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 async fn agent_defaults(state: State<'_, AppState>, agent: String) -> CmdResult<SessionConfig> {
     state.agent(&agent)?.defaults().await.map_err(err)
 }
@@ -84,13 +113,46 @@ async fn list_sessions(state: State<'_, AppState>, agent: String, cwd: String) -
 }
 
 #[tauri::command]
-async fn create_session(state: State<'_, AppState>, agent: String, cwd: String) -> CmdResult<OpenedSession> {
-    state.agent(&agent)?.create_session(&cwd).await.map_err(err)
+async fn create_session(
+    state: State<'_, AppState>,
+    agent: String,
+    cwd: String,
+    project: Option<String>,
+) -> CmdResult<OpenedSession> {
+    // 项目路径用来匹配 MCP 作用范围。worktree 会话的 cwd 和项目路径可能不同。
+    let project = project.filter(|value| !value.is_empty()).unwrap_or_else(|| cwd.clone());
+    state.agent(&agent)?.create_session(&cwd, &project).await.map_err(err)
 }
 
 #[tauri::command]
-async fn load_session(state: State<'_, AppState>, agent: String, id: String, cwd: String) -> CmdResult<OpenedSession> {
-    state.agent(&agent)?.load_session(&id, &cwd).await.map_err(err)
+async fn load_session(
+    state: State<'_, AppState>,
+    agent: String,
+    id: String,
+    cwd: String,
+    project: Option<String>,
+) -> CmdResult<OpenedSession> {
+    let project = project.filter(|value| !value.is_empty()).unwrap_or_else(|| cwd.clone());
+    state.agent(&agent)?.load_session(&id, &cwd, &project).await.map_err(err)
+}
+
+/// 返回应用级 MCP 列表，MyWorkTodos 始终在其中。
+#[tauri::command]
+fn list_mcp(state: State<AppState>) -> CmdResult<Vec<mcp::McpServer>> {
+    Ok(state.mcp.list())
+}
+
+/// 保存 MCP 列表。默认连接器不能删，保存后下次打开会话才生效。
+#[tauri::command]
+fn save_mcp(state: State<AppState>, servers: Vec<mcp::McpServer>) -> CmdResult<Vec<mcp::McpServer>> {
+    state.mcp.save(&state.storage, servers).map_err(err)
+}
+
+/// 检查各连接器当前是否可用。
+#[tauri::command]
+async fn mcp_status(state: State<'_, AppState>) -> CmdResult<Vec<mcp::McpStatus>> {
+    let servers = state.mcp.list();
+    Ok(mcp::probe(&servers).await)
 }
 
 #[tauri::command]
@@ -107,6 +169,16 @@ async fn send_prompt(
 #[tauri::command]
 async fn cancel_prompt(state: State<'_, AppState>, agent: String, id: String) -> CmdResult<()> {
     state.agent(&agent)?.cancel(&id).await.map_err(err)
+}
+
+#[tauri::command]
+async fn compact_session(state: State<'_, AppState>, agent: String, id: String) -> CmdResult<()> {
+    state.agent(&agent)?.compact_session(&id).await.map_err(err)
+}
+
+#[tauri::command]
+async fn review_session(state: State<'_, AppState>, agent: String, id: String, instructions: String) -> CmdResult<()> {
+    state.agent(&agent)?.review_session(&id, &instructions).await.map_err(err)
 }
 
 #[tauri::command]
@@ -175,6 +247,39 @@ async fn agent_quota(agent: String) -> quota::Quota {
     quota::fetch(&agent).await
 }
 
+fn reveal_path(path: &Path) -> CmdResult<()> {
+    if !path.exists() {
+        return Err(format!("文件不存在：{}", path.display()));
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let native = path.to_string_lossy().replace('/', "\\");
+        if path.is_dir() {
+            std::process::Command::new("explorer")
+                .arg(&native)
+                .spawn()
+                .map_err(|e| e.to_string())?;
+        } else {
+            // Reveal in Explorer instead of executing arbitrary files.
+            std::process::Command::new("explorer")
+                .raw_arg(format!("/select,\"{native}\""))
+                .spawn()
+                .map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn open_path(path: String) -> CmdResult<()> {
+    let path = Path::new(path.trim());
+    if !path.is_absolute() {
+        return Err("只能打开本地路径".into());
+    }
+    reveal_path(path)
+}
+
 #[tauri::command]
 fn open_link(url: String) -> CmdResult<()> {
     let parsed = tauri::Url::parse(&url).map_err(|e| e.to_string())?;
@@ -183,19 +288,7 @@ fn open_link(url: String) -> CmdResult<()> {
             return Err("只能打开本地文件".into());
         }
         let path = parsed.to_file_path().map_err(|_| "无效的文件路径".to_string())?;
-        if !path.exists() {
-            return Err(format!("文件不存在：{}", path.display()));
-        }
-        // Reveal in Explorer instead of executing arbitrary files.
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            std::process::Command::new("explorer")
-                .raw_arg(format!("/select,\"{}\"", path.display()))
-                .spawn()
-                .map_err(|e| e.to_string())?;
-        }
-        return Ok(());
+        return reveal_path(&path);
     }
     if !matches!(parsed.scheme(), "http" | "https") {
         return Err("只能打开网页链接".into());
@@ -271,6 +364,7 @@ pub fn run() {
                 None => app.path().app_data_dir()?,
             };
             let storage = Storage::open(&dir.join("dedsi.db"))?;
+            let mcp = Arc::new(mcp::McpCatalog::load(&storage)?);
 
             let handle = app.handle().clone();
             let sink: EventSink = Arc::new(move |event| {
@@ -281,16 +375,23 @@ pub fn run() {
                 let prefs = agents::acp::PermissionStore::open(dir.join("grok-permissions.json"));
                 agents.insert(
                     "grok".into(),
-                    Arc::new(AcpAdapter::new(agents::grok::Grok, sink.clone()).with_permissions(prefs)),
+                    Arc::new(
+                        AcpAdapter::new(agents::grok::Grok, sink.clone())
+                            .with_permissions(prefs)
+                            .with_mcp(mcp.clone()),
+                    ),
                 );
             }
             if agents::agy::find_executable().is_some() {
-                agents.insert("agy".into(), Arc::new(agents::agy::AgyAdapter::new(sink.clone(), dir.join("agy-defaults.json"))));
+                agents.insert(
+                    "agy".into(),
+                    Arc::new(agents::agy::AgyAdapter::new(sink.clone(), dir.join("agy-defaults.json"), mcp.clone())),
+                );
             }
             if agents::codex::find_executable().is_some() {
-                agents.insert("codex".into(), Arc::new(agents::codex::CodexAdapter::new(sink)));
+                agents.insert("codex".into(), Arc::new(agents::codex::CodexAdapter::new(sink, mcp.clone())));
             }
-            app.manage(AppState { storage, agents });
+            app.manage(AppState { storage, agents, data_dir: dir, mcp });
             tray::setup(app)?;
             disable_webview_menu(app);
             register_toast_identity(app);
@@ -300,12 +401,20 @@ pub fn run() {
             bootstrap,
             save_workspace,
             add_project,
+            remove_project,
+            list_project_files,
+            ensure_worktree,
             agent_defaults,
             list_sessions,
             create_session,
             load_session,
+            list_mcp,
+            save_mcp,
+            mcp_status,
             send_prompt,
             cancel_prompt,
+            compact_session,
+            review_session,
             respond_permission,
             respond_interaction,
             set_model,
@@ -316,6 +425,7 @@ pub fn run() {
             delete_session,
             agent_quota,
             open_link,
+            open_path,
             reveal_main
         ])
         .build(tauri::generate_context!())

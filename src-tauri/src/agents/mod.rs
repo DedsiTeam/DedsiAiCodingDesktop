@@ -7,6 +7,7 @@ pub mod jsonrpc;
 use anyhow::Result;
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::sync::Arc;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -75,10 +76,55 @@ pub struct SessionSummary {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct SlashCommand {
+    pub name: String,
+    pub description: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hint: Option<String>,
+}
+
+pub fn parse_commands(value: &Value) -> Vec<SlashCommand> {
+    value
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|command| {
+            let kind = command["type"].as_str().unwrap_or("command");
+            if kind != "command" {
+                return None;
+            }
+            let name = command["name"].as_str()?.trim().trim_start_matches('/');
+            if name.is_empty() || name.chars().any(char::is_whitespace) {
+                return None;
+            }
+            Some(SlashCommand {
+                name: name.to_owned(),
+                description: command["description"].as_str().unwrap_or_default().to_owned(),
+                hint: command["input"]["hint"].as_str().map(str::to_owned),
+            })
+        })
+        .collect()
+}
+
+pub fn codex_commands() -> Vec<SlashCommand> {
+    vec![
+        SlashCommand { name: "compact".into(), description: "压缩当前会话，腾出上下文".into(), hint: None },
+        SlashCommand {
+            name: "review".into(),
+            description: "审查当前未提交的改动".into(),
+            hint: Some("可选的审查说明".into()),
+        },
+        SlashCommand { name: "status".into(), description: "查看当前模型、模式和权限".into(), hint: None },
+    ]
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct OpenedSession {
     pub id: String,
     pub config: SessionConfig,
     pub history: Vec<AgentEvent>,
+    pub commands: Vec<SlashCommand>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -117,6 +163,7 @@ pub enum AgentEvent {
     PermissionResolved { request_id: String },
     Title { title: String },
     Config { config: SessionConfig },
+    Commands { commands: Vec<SlashCommand> },
     TurnEnd { stop_reason: String, error: Option<String> },
 }
 
@@ -163,8 +210,8 @@ pub type EventSink = Arc<dyn Fn(SessionEvent) + Send + Sync>;
 pub trait AgentAdapter: Send + Sync {
     async fn defaults(&self) -> Result<SessionConfig>;
     async fn list_sessions(&self, cwd: &str) -> Result<Vec<SessionSummary>>;
-    async fn create_session(&self, cwd: &str) -> Result<OpenedSession>;
-    async fn load_session(&self, id: &str, cwd: &str) -> Result<OpenedSession>;
+    async fn create_session(&self, cwd: &str, project: &str) -> Result<OpenedSession>;
+    async fn load_session(&self, id: &str, cwd: &str, project: &str) -> Result<OpenedSession>;
     async fn prompt(&self, id: &str, text: String, images: Vec<ImageInput>) -> Result<()>;
     async fn cancel(&self, id: &str) -> Result<()>;
     async fn respond_permission(&self, request_id: &str, option_id: &str) -> Result<()>;
@@ -175,5 +222,11 @@ pub trait AgentAdapter: Send + Sync {
     async fn set_permission(&self, id: &str, permission: &str) -> Result<SessionConfig>;
     async fn rename_session(&self, id: &str, cwd: &str, title: &str) -> Result<()>;
     async fn delete_session(&self, id: &str, cwd: &str) -> Result<()>;
+    async fn compact_session(&self, _id: &str) -> Result<()> {
+        anyhow::bail!("当前 Agent 不支持压缩会话")
+    }
+    async fn review_session(&self, _id: &str, _instructions: &str) -> Result<()> {
+        anyhow::bail!("当前 Agent 不支持代码审查")
+    }
     fn shutdown(&self);
 }

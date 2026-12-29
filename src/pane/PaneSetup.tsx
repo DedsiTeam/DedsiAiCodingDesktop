@@ -1,23 +1,24 @@
 import { useState } from "react";
-import { Check, Folder, FolderOpen, FolderPlus } from "lucide-react";
+import { Check, Folder, FolderOpen, FolderPlus, Trash2 } from "lucide-react";
 import { AGENT_LIST } from "../agents";
 import { backend } from "../backend";
 import { AgentMark } from "../components/Agent";
 import { sessionsFor, useStore } from "../store";
-import type { AgentId, Pane } from "../types";
-import { Button, ChoiceCard, Indicator, Input, ListItem, SectionLabel } from "../ui";
+import type { AgentId, Pane, Project } from "../types";
+import { Button, ChoiceCard, ConfirmDialog, IconButton, Indicator, Input, ListItem, SectionLabel } from "../ui";
 
 export function PaneSetup({ pane, onDone, onCancel }: { pane: Pane; onDone: () => void; onCancel?: () => void }) {
   const projects = useStore((s) => s.projects);
   const sessions = useStore((s) => s.sessions);
   const available = useStore((s) => s.available);
-  const { bindPane, addProject } = useStore.getState();
+  const { bindPane, addProject, removeProject } = useStore.getState();
 
   const [agent, setAgent] = useState<AgentId>(pane.agent ?? available[0] ?? "grok");
   const [path, setPath] = useState<string | null>(pane.projectPath);
   const [custom, setCustom] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<Project | null>(null);
 
   const run = async (task: () => Promise<void>) => {
     if (busy) return;
@@ -100,10 +101,37 @@ export function PaneSetup({ pane, onDone, onCancel }: { pane: Pane; onDone: () =
                     {path === p.path && <Check size={14} />}
                   </>
                 }
+                actions={
+                  <IconButton
+                    size="sm"
+                    label={`移除 ${p.name}`}
+                    title="从列表移除"
+                    icon={<Trash2 size={12} />}
+                    disabled={busy}
+                    onClick={() => setRemoving(p)}
+                  />
+                }
               />
             );
           })}
         </div>
+        <ConfirmDialog
+          open={!!removing}
+          title="移除项目"
+          confirmLabel="移除"
+          onConfirm={() => {
+            const target = removing;
+            setRemoving(null);
+            if (!target) return;
+            void run(async () => {
+              await removeProject(target.path);
+              if (path === target.path) setPath(null);
+            });
+          }}
+          onCancel={() => setRemoving(null)}
+        >
+          从列表中移除“<strong>{removing?.name}</strong>”吗？项目目录和会话文件会保留。正在使用该项目的面板会回到选择页。
+        </ConfirmDialog>
 
         <Input
           dashed

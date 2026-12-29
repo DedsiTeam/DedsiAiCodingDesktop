@@ -13,6 +13,35 @@ export interface Project {
   name: string;
 }
 
+export interface Pair {
+  name: string;
+  value: string;
+}
+
+export interface McpServer {
+  id: string;
+  /** 交给 Agent 的名称，必须唯一。 */
+  name: string;
+  /** 界面显示名。 */
+  title: string;
+  builtin: boolean;
+  enabled: boolean;
+  /** 为空表示全部项目。 */
+  projectPath: string | null;
+  transport: "http" | "stdio";
+  url: string | null;
+  headers: Pair[];
+  command: string | null;
+  args: string[];
+  env: Pair[];
+}
+
+export interface McpStatus {
+  id: string;
+  state: "connected" | "offline" | "error" | "idle";
+  detail: string;
+}
+
 export interface Choice {
   id: string;
   name: string;
@@ -29,6 +58,12 @@ export interface SessionConfig {
   permission: string | null;
   permissions: Choice[];
   modelEfforts: Record<string, Choice[]>;
+}
+
+export interface SlashCommand {
+  name: string;
+  description: string;
+  hint?: string;
 }
 
 export interface PermissionOption {
@@ -99,6 +134,8 @@ export interface Session {
   remoteId: string | null;
   agent: AgentId;
   projectPath: string;
+  /** Directory passed to the agent. Defaults to projectPath when omitted. */
+  cwd?: string;
   title: string;
   renamed?: boolean;
   status: SessionStatus;
@@ -108,6 +145,7 @@ export interface Session {
   loadError?: string;
   config: SessionConfig;
   items: ChatItem[];
+  commands: SlashCommand[];
   /** Runtime-only messages waiting for the current turn to finish. */
   queued: QueuedMessage[];
 }
@@ -141,6 +179,8 @@ export interface Pane {
   id: string;
   agent: AgentId | null;
   projectPath: string | null;
+  /** Isolated checkout for this pane. Null means the agent uses projectPath. */
+  worktreePath?: string | null;
   sessionId: string | null;
   width: number;
   /** False while the pane still uses the default half-window width. */
@@ -168,4 +208,5 @@ export type AgentEvent =
   | { type: "permissionResolved"; requestId: string }
   | { type: "title"; title: string }
   | { type: "config"; config: SessionConfig }
+  | { type: "commands"; commands: SlashCommand[] }
   | { type: "turnEnd"; stopReason: string; error: string | null };

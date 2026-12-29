@@ -58,4 +58,9 @@ impl Storage {
         )?;
         Ok(())
     }
+
+    pub fn remove_project(&self, path: &str) -> Result<()> {
+        self.db.lock().unwrap().execute("DELETE FROM projects WHERE path = ?1", [path])?;
+        Ok(())
+    }
 }

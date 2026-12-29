@@ -1,11 +1,12 @@
 use super::jsonrpc::{Incoming, RpcClient};
 use super::*;
+use crate::mcp::McpCatalog;
 use anyhow::{anyhow, bail};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, Weak};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
 /// Vendor-specific behaviour layered on the shared ACP client.
@@ -111,6 +112,7 @@ struct State {
     running: HashSet<String>,
     replaying: HashMap<String, Vec<AgentEvent>>,
     configs: HashMap<String, SessionConfig>,
+    commands: HashMap<String, Vec<SlashCommand>>,
     effort_ids: HashMap<String, String>,
     permissions: HashMap<String, PendingPermission>,
 }
@@ -134,8 +136,10 @@ struct Inner {
     state: Mutex<State>,
     seq: AtomicU64,
     cwds: Mutex<HashMap<String, String>>,
+    projects: Mutex<HashMap<String, String>>,
     perms: Mutex<HashMap<String, String>>,
     store: Option<Arc<PermissionStore>>,
+    mcp: Arc<McpCatalog>,
 }
 
 pub struct AcpAdapter {
@@ -155,14 +159,21 @@ impl AcpAdapter {
                 state: Mutex::default(),
                 seq: AtomicU64::new(1),
                 cwds: Mutex::default(),
+                projects: Mutex::default(),
                 perms: Mutex::default(),
                 store: None,
+                mcp: Arc::new(McpCatalog::inert()),
             }),
         }
     }
 
     pub fn with_permissions(mut self, store: Arc<PermissionStore>) -> Self {
         Arc::get_mut(&mut self.inner).expect("adapter not shared yet").store = Some(store);
+        self
+    }
+
+    pub fn with_mcp(mut self, mcp: Arc<McpCatalog>) -> Self {
+        Arc::get_mut(&mut self.inner).expect("adapter not shared yet").mcp = mcp;
         self
     }
 }
@@ -176,15 +187,23 @@ impl Inner {
         saved.filter(|p| list.iter().any(|c| &c.id == p)).or_else(|| list.first().map(|c| c.id.clone()))
     }
 
-    fn open_params(&self, id: Option<&str>, cwd: &str) -> Value {
-        let mut params = json!({"cwd": cwd, "mcpServers": []});
+    /// 打开会话时带上当前项目可用的 MCP。范围按项目路径判断，不按 worktree 目录判断。
+    fn open_params(&self, id: Option<&str>, cwd: &str, project: &str, http: bool) -> Result<Value> {
+        let servers = self.mcp.acp_servers(self.vendor.agent(), project, http)?;
+        let mut params = json!({"cwd": cwd, "mcpServers": servers});
         if let Some(id) = id {
             params["sessionId"] = json!(id);
         }
         if let Some(meta) = self.permission_of(id).and_then(|p| self.vendor.open_meta(&p)) {
             params["_meta"] = meta;
         }
-        params
+        Ok(params)
+    }
+
+    /// 会话恢复时还要按原来的项目重新注入 MCP。
+    fn remember_project(&self, id: &str, cwd: &str, project: &str) {
+        self.cwds.lock().unwrap().insert(id.to_owned(), cwd.to_owned());
+        self.projects.lock().unwrap().insert(id.to_owned(), project.to_owned());
     }
 
     fn config_from(&self, id: &str, res: &Value) -> SessionConfig {
@@ -454,6 +473,11 @@ impl Inner {
                 apply_config_options(cfg, &u["configOptions"]);
                 Some(AgentEvent::Config { config: self.finish(cfg) })
             }
+            "available_commands_update" => {
+                let commands = parse_commands(&u["availableCommands"]);
+                self.state.lock().unwrap().commands.insert(sid.to_owned(), commands.clone());
+                Some(AgentEvent::Commands { commands })
+            }
             _ => None,
         };
         if let Some(event) = event {
@@ -467,7 +491,9 @@ impl Inner {
             return Ok(());
         }
         let cwd = self.cwds.lock().unwrap().get(id).cloned().ok_or_else(|| anyhow!("会话未加载"))?;
-        let res = conn.rpc.request("session/resume", self.open_params(Some(id), &cwd)).await?;
+        let project = self.projects.lock().unwrap().get(id).cloned().unwrap_or_else(|| cwd.clone());
+        let http = http_mcp(&conn.init);
+        let res = conn.rpc.request("session/resume", self.open_params(Some(id), &cwd, &project, http)?).await?;
         let cfg = self.config_from(id, &res);
         {
             let mut st = self.state.lock().unwrap();
@@ -501,6 +527,12 @@ impl Inner {
             self.emit(&sid, AgentEvent::PermissionResolved { request_id });
         }
     }
+}
+
+/// 只有 Agent 声明支持 HTTP MCP 时，才把 HTTP 连接器交给它。
+fn http_mcp(init: &Value) -> bool {
+    init["agentCapabilities"]["mcpCapabilities"]["http"] == true
+        || init["agentCapabilities"]["mcp_capabilities"]["http"] == true
 }
 
 pub fn home_dir() -> PathBuf {
@@ -898,12 +930,13 @@ impl AgentAdapter for AcpAdapter {
         Ok(out)
     }
 
-    async fn create_session(&self, cwd: &str) -> Result<OpenedSession> {
+    async fn create_session(&self, cwd: &str, project: &str) -> Result<OpenedSession> {
         let conn = self.inner.connection().await?;
-        let res = conn.rpc.request("session/new", self.inner.open_params(None, cwd)).await?;
+        let http = http_mcp(&conn.init);
+        let res = conn.rpc.request("session/new", self.inner.open_params(None, cwd, project, http)?).await?;
         let id = res["sessionId"].as_str().ok_or_else(|| anyhow!("Agent 未返回会话 ID"))?.to_owned();
         let config = self.inner.config_from(&id, &res);
-        self.inner.cwds.lock().unwrap().insert(id.clone(), cwd.to_owned());
+        self.inner.remember_project(&id, cwd, project);
         {
             let mut st = self.inner.state.lock().unwrap();
             st.loaded.insert(id.clone());
@@ -911,10 +944,12 @@ impl AgentAdapter for AcpAdapter {
             st.configs.insert(id.clone(), config.clone());
         }
         self.inner.restore_permission(&conn, &id, &config).await;
-        Ok(OpenedSession { id, config, history: vec![] })
+        let commands = parse_commands(&res["availableCommands"]);
+        self.inner.state.lock().unwrap().commands.insert(id.clone(), commands.clone());
+        Ok(OpenedSession { id, config, history: vec![], commands })
     }
 
-    async fn load_session(&self, id: &str, cwd: &str) -> Result<OpenedSession> {
+    async fn load_session(&self, id: &str, cwd: &str, project: &str) -> Result<OpenedSession> {
         let conn = self.inner.connection().await?;
         {
             let mut st = self.inner.state.lock().unwrap();
@@ -923,20 +958,34 @@ impl AgentAdapter for AcpAdapter {
             }
             st.replaying.insert(id.to_owned(), vec![]);
         }
-        let res = conn.rpc.request("session/load", self.inner.open_params(Some(id), cwd)).await;
-        let (config, history) = {
+        let http = http_mcp(&conn.init);
+        let res = conn.rpc.request("session/load", self.inner.open_params(Some(id), cwd, project, http)?).await;
+        let (config, history, commands) = {
             let mut st = self.inner.state.lock().unwrap();
-            let history = st.replaying.remove(id).unwrap_or_default();
+            let mut history = st.replaying.remove(id).unwrap_or_default();
             let res = res?;
             let config = self.inner.config_from(id, &res);
-            self.inner.cwds.lock().unwrap().insert(id.to_owned(), cwd.to_owned());
+            self.inner.remember_project(id, cwd, project);
             st.loaded.insert(id.to_owned());
             st.remember_effort(id, &res["configOptions"]);
             st.configs.insert(id.to_owned(), config.clone());
-            (config, history)
+            let mut commands = parse_commands(&res["availableCommands"]);
+            history.retain(|event| {
+                if let AgentEvent::Commands { commands: next } = event {
+                    commands = next.clone();
+                    false
+                } else {
+                    true
+                }
+            });
+            if commands.is_empty() {
+                commands = st.commands.get(id).cloned().unwrap_or_default();
+            }
+            st.commands.insert(id.to_owned(), commands.clone());
+            (config, history, commands)
         };
         self.inner.restore_permission(&conn, id, &config).await;
-        Ok(OpenedSession { id: id.to_owned(), config, history })
+        Ok(OpenedSession { id: id.to_owned(), config, history, commands })
     }
 
     async fn prompt(&self, id: &str, text: String, images: Vec<ImageInput>) -> Result<()> {

@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { LEGACY_PANE_WIDTH, uid } from "./agents";
+import { LEGACY_PANE_WIDTH, sessionCwd, uid } from "./agents";
 import { backend, toImageInput, type SessionEvent } from "./backend";
 import { applyEvent, settle } from "./chat/transcript";
 import { notifySession } from "./notify";
@@ -43,6 +43,7 @@ interface State {
 
   bindPane: (paneId: string, agent: AgentId, projectPath: string) => Promise<void>;
   addProject: (path: string) => Promise<Project>;
+  removeProject: (path: string) => Promise<void>;
   newSession: (paneId: string) => void;
   openSession: (paneId: string, sessionId: string) => void;
   focusSession: (sessionId: string) => void;
@@ -58,6 +59,8 @@ interface State {
   sendQueued: (id: string) => void;
   removeQueued: (sessionId: string, queuedId: string) => void;
   stop: (id: string) => Promise<void>;
+  noteSession: (id: string, text: string, error?: boolean) => void;
+  runAgentAction: (id: string, action: "compact" | "review", argument?: string) => Promise<void>;
   decide: (id: string, requestId: string, optionId: string, label: string) => Promise<void>;
   reply: (id: string, requestId: string, reply: InteractionReply, label: string) => Promise<void>;
 }
@@ -86,9 +89,24 @@ function draftEfforts(config: SessionConfig, model: string): Partial<SessionConf
 }
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-export function sessionsFor(sessions: Record<string, Session>, agent: AgentId, projectPath: string) {
+const samePath = (a: string, b: string) =>
+  a.replace(/\//g, "\\").replace(/\\+$/, "").toLowerCase() === b.replace(/\//g, "\\").replace(/\\+$/, "").toLowerCase();
+
+const paneCwd = (pane: Pick<Pane, "worktreePath" | "projectPath">) => pane.worktreePath || pane.projectPath || "";
+
+export function sessionsFor(
+  sessions: Record<string, Session>,
+  agent: AgentId,
+  projectPath: string,
+  worktreePath?: string | null,
+) {
   return Object.values(sessions)
-    .filter((s) => s.agent === agent && s.projectPath === projectPath)
+    .filter((s) => {
+      if (s.agent !== agent || s.projectPath !== projectPath) return false;
+      if (!worktreePath) return true;
+      const cwd = sessionCwd(s);
+      return samePath(cwd, projectPath) || samePath(cwd, worktreePath);
+    })
     .sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
@@ -136,22 +154,24 @@ export const useStore = create<State>((set, get) => {
     }
   };
 
-  const draft = (agent: AgentId, projectPath: string): Session => ({
+  const draft = (agent: AgentId, projectPath: string, cwd = projectPath): Session => ({
     id: uid("draft"),
     remoteId: null,
     agent,
     projectPath,
+    cwd,
     title: "新会话",
     status: "idle",
     updatedAt: Date.now(),
     loaded: true,
     config: get().defaults[agent] ?? EMPTY_CONFIG,
     items: [],
+    commands: [],
     queued: [],
   });
 
-  const addDraft = (agent: AgentId, projectPath: string) => {
-    const s = draft(agent, projectPath);
+  const addDraft = (agent: AgentId, projectPath: string, cwd = projectPath) => {
+    const s = draft(agent, projectPath, cwd);
     set((st) => ({ sessions: { ...st.sessions, [s.id]: s } }));
     return s;
   };
@@ -168,8 +188,8 @@ export const useStore = create<State>((set, get) => {
     });
   };
 
-  const syncSessions = async (agent: AgentId, projectPath: string) => {
-    const [, list] = await Promise.all([ensureDefaults(agent), backend.listSessions(agent, projectPath)]);
+  const syncSessions = async (agent: AgentId, projectPath: string, listCwd = projectPath) => {
+    const [, list] = await Promise.all([ensureDefaults(agent), backend.listSessions(agent, listCwd)]);
     set((st) => {
       const sessions = { ...st.sessions };
       const known = new Map(
@@ -193,20 +213,48 @@ export const useStore = create<State>((set, get) => {
           remoteId: item.id,
           agent,
           projectPath,
+          cwd: listCwd,
           title: item.title,
           status: "idle",
           updatedAt: item.updatedAt,
           loaded: false,
           config: st.defaults[agent] ?? EMPTY_CONFIG,
           items: [],
+          commands: [],
           queued: [],
         };
       }
       for (const [remoteId, s] of known) {
-        if (s.projectPath === projectPath && !seen.has(remoteId) && !s.loaded) delete sessions[s.id];
+        if (
+          s.projectPath === projectPath &&
+          samePath(sessionCwd(s), listCwd) &&
+          !seen.has(remoteId) &&
+          !s.loaded
+        ) {
+          delete sessions[s.id];
+        }
       }
       return { sessions };
     });
+  };
+
+  const syncPaneSessions = async (agent: AgentId, projectPath: string, worktreePath: string | null) => {
+    await syncSessions(agent, projectPath, projectPath);
+    if (worktreePath && !samePath(worktreePath, projectPath)) {
+      await syncSessions(agent, projectPath, worktreePath);
+    }
+  };
+
+  const ensurePaneWorktree = async (paneId: string, projectPath: string) => {
+    try {
+      const worktreePath = await backend.ensureWorktree(paneId, projectPath);
+      get().updatePane(paneId, { worktreePath });
+      return worktreePath;
+    } catch (e) {
+      get().updatePane(paneId, { worktreePath: null });
+      fail(e);
+      return null;
+    }
   };
 
   let received = 0;
@@ -240,6 +288,9 @@ export const useStore = create<State>((set, get) => {
             break;
           case "config":
             if (!starting.has(id) && seq > (configSeq.get(id) ?? 0)) sessions[id] = { ...s, config: event.config };
+            break;
+          case "commands":
+            sessions[id] = { ...s, commands: event.commands };
             break;
           case "turnEnd": {
             const items = settle(s.items);
@@ -353,26 +404,27 @@ export const useStore = create<State>((set, get) => {
             backend.saveWorkspace(workspace).catch(fail);
           }, 400);
         });
-        await Promise.all(
-          panes.map(async (p) => {
-            if (!p.agent || !p.projectPath) return;
-            try {
-              await syncSessions(p.agent, p.projectPath);
-              const list = sessionsFor(get().sessions, p.agent, p.projectPath);
-              const target =
-                list.find((s) => s.remoteId && s.remoteId === p.sessionId) ??
-                list[0] ??
-                addDraft(p.agent, p.projectPath);
-              get().openSession(p.id, target.id);
-            } catch (e) {
-              const s = addDraft(p.agent, p.projectPath);
-              get().updatePane(p.id, { sessionId: s.id });
-              notice(s.id, message(e));
-            } finally {
-              restoring.delete(p.id);
-            }
-          }),
-        );
+        for (const p of panes) {
+          if (!p.agent || !p.projectPath) continue;
+          try {
+            const worktreePath = await ensurePaneWorktree(p.id, p.projectPath);
+            await syncPaneSessions(p.agent, p.projectPath, worktreePath);
+            const list = sessionsFor(get().sessions, p.agent, p.projectPath, worktreePath);
+            const cwd = worktreePath || p.projectPath;
+            const target =
+              list.find((s) => s.remoteId && s.remoteId === p.sessionId) ??
+              list[0] ??
+              addDraft(p.agent, p.projectPath, cwd);
+            get().openSession(p.id, target.id);
+          } catch (e) {
+            const pane = get().panes.find((x) => x.id === p.id);
+            const s = addDraft(p.agent, p.projectPath, paneCwd(pane ?? p) || p.projectPath);
+            get().updatePane(p.id, { sessionId: s.id });
+            notice(s.id, message(e));
+          } finally {
+            restoring.delete(p.id);
+          }
+        }
       } catch (e) {
         set({ ready: true, error: message(e) });
       }
@@ -423,10 +475,12 @@ export const useStore = create<State>((set, get) => {
     toggleMaximize: (id) => set((st) => ({ maximized: st.maximized === id ? null : id })),
 
     bindPane: async (paneId, agent, projectPath) => {
-      await syncSessions(agent, projectPath);
       await get().addProject(projectPath);
-      const target = sessionsFor(get().sessions, agent, projectPath)[0] ?? addDraft(agent, projectPath);
-      get().updatePane(paneId, { agent, projectPath });
+      const worktreePath = await ensurePaneWorktree(paneId, projectPath);
+      await syncPaneSessions(agent, projectPath, worktreePath);
+      const cwd = worktreePath || projectPath;
+      const target = sessionsFor(get().sessions, agent, projectPath, worktreePath)[0] ?? addDraft(agent, projectPath, cwd);
+      get().updatePane(paneId, { agent, projectPath, worktreePath });
       get().openSession(paneId, target.id);
     },
 
@@ -436,13 +490,26 @@ export const useStore = create<State>((set, get) => {
       return project;
     },
 
+    removeProject: async (path) => {
+      await backend.removeProject(path);
+      const same = (value: string | null) =>
+        !!value && value.replace(/\//g, "\\").replace(/\\+$/, "").toLowerCase() === path.replace(/\//g, "\\").replace(/\\+$/, "").toLowerCase();
+      set((st) => ({
+        projects: st.projects.filter((p) => !same(p.path)),
+        panes: st.panes.map((p) =>
+          same(p.projectPath) ? { ...p, agent: null, projectPath: null, sessionId: null, worktreePath: null } : p,
+        ),
+      }));
+    },
+
     newSession: (paneId) => {
       const pane = get().panes.find((p) => p.id === paneId);
       if (!pane?.agent || !pane.projectPath) return;
-      const existing = sessionsFor(get().sessions, pane.agent, pane.projectPath).find(
-        (s) => !s.remoteId && !s.items.length,
+      const cwd = paneCwd(pane);
+      const existing = sessionsFor(get().sessions, pane.agent, pane.projectPath, pane.worktreePath).find(
+        (s) => !s.remoteId && !s.items.length && samePath(sessionCwd(s), cwd),
       );
-      const s = existing ?? addDraft(pane.agent, pane.projectPath);
+      const s = existing ?? addDraft(pane.agent, pane.projectPath, cwd);
       get().updatePane(paneId, { sessionId: s.id });
     },
 
@@ -481,6 +548,7 @@ export const useStore = create<State>((set, get) => {
         get().addPane();
         pane = get().panes[get().panes.length - 1];
         get().updatePane(pane.id, { agent: s.agent, projectPath: s.projectPath });
+        void ensurePaneWorktree(pane.id, s.projectPath);
       }
       set({ maximized: null });
       get().openSession(pane.id, sessionId);
@@ -491,9 +559,15 @@ export const useStore = create<State>((set, get) => {
       if (!s?.remoteId || s.loaded || s.loading) return;
       patchSession(id, () => ({ loading: true, loadError: undefined }));
       try {
-        const opened = await backend.loadSession(s.agent, s.remoteId, s.projectPath);
+        const opened = await backend.loadSession(s.agent, s.remoteId, sessionCwd(s), s.projectPath);
         const items = settle(opened.history.reduce<ChatItem[]>((acc, e) => applyEvent(acc, e, false), []));
-        patchSession(id, () => ({ items, config: opened.config, loaded: true, loading: false }));
+        patchSession(id, () => ({
+          items,
+          config: opened.config,
+          commands: opened.commands ?? [],
+          loaded: true,
+          loading: false,
+        }));
       } catch (e) {
         patchSession(id, () => ({ loading: false, loadError: message(e) }));
       }
@@ -506,7 +580,7 @@ export const useStore = create<State>((set, get) => {
       patchSession(id, () => ({ title: clean, renamed: true }));
       if (!s.remoteId) return;
       try {
-        await backend.rename(s.agent, s.remoteId, s.projectPath, clean);
+        await backend.rename(s.agent, s.remoteId, sessionCwd(s), clean);
       } catch (e) {
         patchSession(id, () => ({ title: s.title, renamed: s.renamed }));
         fail(e);
@@ -517,7 +591,7 @@ export const useStore = create<State>((set, get) => {
       const s = get().sessions[id];
       if (!s) return;
       try {
-        if (s.remoteId) await backend.remove(s.agent, s.remoteId, s.projectPath);
+        if (s.remoteId) await backend.remove(s.agent, s.remoteId, sessionCwd(s));
       } catch (e) {
         fail(e);
         return;
@@ -528,9 +602,9 @@ export const useStore = create<State>((set, get) => {
         delete sessions[id];
         const panes = st.panes.map((p) => {
           if (p.sessionId !== id) return p;
-          let next = sessionsFor(sessions, s.agent, s.projectPath)[0];
+          let next = sessionsFor(sessions, s.agent, s.projectPath, p.worktreePath)[0];
           if (!next) {
-            next = draft(s.agent, s.projectPath);
+            next = draft(s.agent, s.projectPath, paneCwd(p) || s.projectPath);
             sessions[next.id] = next;
           }
           if (next.status === "done") sessions[next.id] = { ...next, status: "idle" };
@@ -570,14 +644,14 @@ export const useStore = create<State>((set, get) => {
       try {
         let remoteId = s.remoteId;
         if (!remoteId) {
-          const opened = await backend.createSession(s.agent, s.projectPath);
+          const opened = await backend.createSession(s.agent, sessionCwd(s), s.projectPath);
           remoteId = opened.id;
           if (!get().sessions[id]) {
-            await backend.remove(s.agent, remoteId, s.projectPath);
+            await backend.remove(s.agent, remoteId, sessionCwd(s));
             return;
           }
           let config = opened.config;
-          patchSession(id, () => ({ remoteId }));
+          patchSession(id, () => ({ remoteId, commands: opened.commands ?? [] }));
           const wanted = s.config;
           if (wanted.model && wanted.model !== config.model) {
             config = await backend.setModel(s.agent, remoteId, wanted.model);
@@ -592,7 +666,7 @@ export const useStore = create<State>((set, get) => {
             config = await backend.setMode(s.agent, remoteId, wanted.mode);
           }
           settleConfig(id, config);
-          if (s.renamed) await backend.rename(s.agent, remoteId, s.projectPath, s.title);
+          if (s.renamed) await backend.rename(s.agent, remoteId, sessionCwd(s), s.title);
         }
         if (get().sessions[id]?.status !== "running") {
           aborted = true;
@@ -614,6 +688,43 @@ export const useStore = create<State>((set, get) => {
 
     removeQueued: (sessionId, queuedId) => {
       patchSession(sessionId, (s) => ({ queued: queuedOf(s).filter((q) => q.id !== queuedId) }));
+    },
+
+    noteSession: (id, text, error) => {
+      patchSession(id, (s) => ({
+        items: [...settle(s.items), { id: uid("n"), kind: "notice", text, error: !!error }],
+      }));
+    },
+
+    runAgentAction: async (id, action, argument = "") => {
+      const s = get().sessions[id];
+      if (!s || !s.loaded) return;
+      if (s.status === "running" || s.status === "waiting") {
+        get().noteSession(id, "回复结束后再执行这个命令", true);
+        return;
+      }
+      patchSession(id, () => ({ status: "running", updatedAt: Date.now() }));
+      starting.add(id);
+      try {
+        let remoteId = s.remoteId;
+        if (!remoteId) {
+          const opened = await backend.createSession(s.agent, sessionCwd(s), s.projectPath);
+          remoteId = opened.id;
+          if (!get().sessions[id]) {
+            await backend.remove(s.agent, remoteId, sessionCwd(s));
+            return;
+          }
+          patchSession(id, () => ({ remoteId, commands: opened.commands ?? [] }));
+        }
+        if (get().sessions[id]?.status !== "running") return;
+        starting.delete(id);
+        if (action === "compact") await backend.compact(s.agent, remoteId);
+        else await backend.review(s.agent, remoteId, argument);
+      } catch (e) {
+        notice(id, message(e));
+      } finally {
+        starting.delete(id);
+      }
     },
 
     stop: async (id) => {

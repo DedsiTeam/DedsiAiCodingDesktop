@@ -1,4 +1,5 @@
 use super::acp::{home_dir, AcpAdapter, AcpVendor, PermissionStore};
+use crate::mcp::McpCatalog;
 use super::jsonrpc::{hidden_command, RpcClient};
 use super::*;
 use anyhow::{anyhow, bail};
@@ -6,7 +7,7 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 pub fn find_executable() -> Option<PathBuf> {
     let name = if cfg!(windows) { "agy.exe" } else { "agy" };
@@ -371,6 +372,7 @@ pub struct AgyAdapter {
     /// Antigravity resets model, mode and effort when a session is reopened.
     saved: Arc<SavedStore>,
     permissions: Arc<PermissionStore>,
+    mcp: Arc<McpCatalog>,
 }
 
 struct SavedStore {
@@ -409,13 +411,14 @@ fn key(cwd: &str) -> String {
 }
 
 impl AgyAdapter {
-    pub fn new(sink: EventSink, cache: PathBuf) -> Self {
+    pub fn new(sink: EventSink, cache: PathBuf, mcp: Arc<McpCatalog>) -> Self {
         let cached = std::fs::read_to_string(&cache).ok().and_then(|s| serde_json::from_str(&s).ok());
         let file = cache.with_file_name("agy-sessions.json");
         let map = std::fs::read_to_string(&file).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
         let permissions = PermissionStore::open(cache.with_file_name("agy-permissions.json"));
         Self {
             permissions,
+            mcp,
             sink,
             projects: Mutex::default(),
             sessions: Mutex::default(),
@@ -486,7 +489,11 @@ impl AgyAdapter {
             }
             sink(e);
         });
-        Arc::new(AcpAdapter::new(Agy { cwd: cwd.to_owned() }, routed).with_permissions(self.permissions.clone()))
+        Arc::new(
+            AcpAdapter::new(Agy { cwd: cwd.to_owned() }, routed)
+                .with_permissions(self.permissions.clone())
+                .with_mcp(self.mcp.clone()),
+        )
     }
 
     fn project(&self, cwd: &str) -> (String, Arc<AcpAdapter>) {
@@ -523,7 +530,7 @@ impl AgyAdapter {
         let cwd = dir.to_string_lossy().into_owned();
         let adapter = AcpAdapter::new(Agy { cwd: dir.clone() }, Arc::new(|_| {}));
         let result = async {
-            let opened = adapter.create_session(&cwd).await?;
+            let opened = adapter.create_session(&cwd, &cwd).await?;
             let _ = adapter.delete_session(&opened.id, &cwd).await;
             Ok(opened.config)
         }
@@ -564,20 +571,20 @@ impl AgentAdapter for AgyAdapter {
         self.project(cwd).1.list_sessions(cwd).await
     }
 
-    async fn create_session(&self, cwd: &str) -> Result<OpenedSession> {
+    async fn create_session(&self, cwd: &str, project: &str) -> Result<OpenedSession> {
         let (k, adapter) = self.project(cwd);
-        let opened = adapter.create_session(cwd).await?;
+        let opened = adapter.create_session(cwd, project).await?;
         self.sessions.lock().unwrap().insert(opened.id.clone(), k);
         self.store_defaults(&opened.config);
         *self.defaults.lock().await = Some(opened.config.clone());
         Ok(opened)
     }
 
-    async fn load_session(&self, id: &str, cwd: &str) -> Result<OpenedSession> {
+    async fn load_session(&self, id: &str, cwd: &str, project: &str) -> Result<OpenedSession> {
         check_id(id)?;
         let (k, adapter) = self.project(cwd);
         self.saved.restoring.lock().unwrap().insert(id.to_owned());
-        let result = adapter.load_session(id, cwd).await;
+        let result = adapter.load_session(id, cwd, project).await;
         let result = match result {
             Ok(mut opened) => {
                 self.sessions.lock().unwrap().insert(id.to_owned(), k);

@@ -87,20 +87,23 @@
   background: #eef3f8;
   color: #1d4f91;
 }
-.ui-markdown pre {
+.ui-md-code {
   position: relative;
   margin: 0 0 8px;
-  padding: 10px 36px 10px 12px;
+}
+.ui-md-code > .ui-code-actions {
+  top: 6px;
+  right: 6px;
+}
+.ui-md-code pre {
+  position: relative;
+  margin: 0;
+  padding: 10px 58px 10px 12px;
   border-radius: 12px;
   background: #f6f8fb;
   border: 1px solid rgba(27, 40, 56, 0.1);
   overflow-x: auto;
   line-height: 1.6;
-}
-.ui-markdown pre > .ui-copy {
-  position: absolute;
-  top: 6px;
-  right: 6px;
 }
 .ui-markdown pre code {
   padding: 0;
@@ -125,25 +128,31 @@
   border: 1px solid var(--hair);
 }
 
-.ui-markdown :is(.hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-built_in, .hljs-type, .hljs-meta) {
+.ui-markdown :is(.hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-built_in, .hljs-type, .hljs-meta),
+.ui-code-modal :is(.hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-built_in, .hljs-type, .hljs-meta) {
   color: #1d4ed8;
   font-weight: 700;
 }
-.ui-markdown :is(.hljs-title, .hljs-section, .hljs-name) {
+.ui-markdown :is(.hljs-title, .hljs-section, .hljs-name),
+.ui-code-modal :is(.hljs-title, .hljs-section, .hljs-name) {
   color: #6d28d9;
   font-weight: 600;
 }
-.ui-markdown :is(.hljs-attr, .hljs-attribute) {
+.ui-markdown :is(.hljs-attr, .hljs-attribute),
+.ui-code-modal :is(.hljs-attr, .hljs-attribute) {
   color: #0f6e6b;
   font-weight: 600;
 }
-.ui-markdown :is(.hljs-string, .hljs-regexp, .hljs-addition) {
+.ui-markdown :is(.hljs-string, .hljs-regexp, .hljs-addition),
+.ui-code-modal :is(.hljs-string, .hljs-regexp, .hljs-addition) {
   color: #0f7a45;
 }
-.ui-markdown :is(.hljs-number, .hljs-symbol, .hljs-variable, .hljs-template-variable) {
+.ui-markdown :is(.hljs-number, .hljs-symbol, .hljs-variable, .hljs-template-variable),
+.ui-code-modal :is(.hljs-number, .hljs-symbol, .hljs-variable, .hljs-template-variable) {
   color: #b45309;
 }
-.ui-markdown :is(.hljs-comment, .hljs-quote, .hljs-deletion) {
+.ui-markdown :is(.hljs-comment, .hljs-quote, .hljs-deletion),
+.ui-code-modal :is(.hljs-comment, .hljs-quote, .hljs-deletion) {
   color: #7b8494;
   font-style: italic;
 }

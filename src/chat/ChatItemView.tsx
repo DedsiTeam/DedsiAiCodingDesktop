@@ -15,8 +15,10 @@ import {
   X,
 } from "lucide-react";
 import { backend } from "../backend";
+import { sessionCwd } from "../agents";
 import { useStore } from "../store";
 import type { ChatItem, PermissionOption } from "../types";
+import { resolveLocalPath } from "../paths";
 import { Button, CodeBlock, Collapsible, CopyButton, DiffView, Indicator, Markdown, PreviewImage, Surface, cx, parseDiff } from "../ui";
 import { PlanApprovalCard, QuestionCard } from "./Interaction";
 
@@ -45,12 +47,33 @@ const ORDER = Object.keys(OPTION);
 const rank = (o: PermissionOption) => (ORDER.includes(o.kind) ? ORDER.indexOf(o.kind) : ORDER.length);
 
 const openLink = (href: string) => {
-  if (/^(https?|file):\/\//i.test(href)) {
-    void backend.openLink(href).catch((e) => useStore.getState().setError(String(e)));
-  }
+  const task = /^(https?|file):\/\//i.test(href) ? backend.openLink(href) : backend.openPath(href);
+  void task.catch((e) => useStore.getState().setError(String(e)));
 };
 
+function PathTitle({ path, basePath }: { path: string; basePath?: string | null }) {
+  const resolved = resolveLocalPath(path, basePath);
+  if (!resolved) return path;
+  return (
+    <button
+      type="button"
+      className="path-link"
+      title={resolved}
+      onClick={(e) => {
+        e.stopPropagation();
+        openLink(resolved);
+      }}
+    >
+      {path}
+    </button>
+  );
+}
+
 export const ChatItemView = memo(function ChatItemView({ item, sessionId }: { item: ChatItem; sessionId: string }) {
+  const projectPath = useStore((s) => {
+    const session = s.sessions[sessionId];
+    return session ? sessionCwd(session) : undefined;
+  });
   switch (item.kind) {
     case "user":
       return (
@@ -68,7 +91,7 @@ export const ChatItemView = memo(function ChatItemView({ item, sessionId }: { it
     case "assistant":
       return (
         <div className="msg-assistant-block">
-          <Markdown className={cx("msg-assistant", item.streaming && "streaming")} onLink={openLink}>
+          <Markdown className={cx("msg-assistant", item.streaming && "streaming")} basePath={projectPath} onLink={openLink}>
             {item.text}
           </Markdown>
           {!item.streaming && item.text.trim() && <CopyButton className="msg-copy" label="复制回复" text={item.text} />}
@@ -93,10 +116,10 @@ export const ChatItemView = memo(function ChatItemView({ item, sessionId }: { it
       const outputDiff = Boolean(item.output && parseDiff(item.output));
       const inputDiff = Boolean(item.input && parseDiff(item.input));
       return (
-        <Collapsible icon={<Icon size={13} />} title={item.title} extra={extra}>
+        <Collapsible icon={<Icon size={13} />} title={<PathTitle path={item.title} basePath={projectPath} />} extra={extra}>
           <div className="tool-detail">
-            {item.input && !outputDiff && (inputDiff ? <DiffView text={item.input} /> : <CodeBlock>{item.input}</CodeBlock>)}
-            {item.output && (outputDiff ? <DiffView text={item.output} /> : <CodeBlock>{item.output}</CodeBlock>)}
+            {item.input && !outputDiff && (inputDiff ? <DiffView text={item.input} basePath={projectPath} /> : <CodeBlock>{item.input}</CodeBlock>)}
+            {item.output && (outputDiff ? <DiffView text={item.output} basePath={projectPath} /> : <CodeBlock>{item.output}</CodeBlock>)}
             {!item.input && !item.output && <span className="muted">暂无详情</span>}
           </div>
         </Collapsible>
@@ -156,7 +179,7 @@ export const ChatItemView = memo(function ChatItemView({ item, sessionId }: { it
     case "question":
       return <QuestionCard item={item} sessionId={sessionId} />;
     case "planApproval":
-      return <PlanApprovalCard item={item} sessionId={sessionId} onLink={openLink} />;
+      return <PlanApprovalCard item={item} sessionId={sessionId} basePath={projectPath} onLink={openLink} />;
     case "notice":
       return <div className={cx("notice", item.error && "error")}>{item.text}</div>;
   }

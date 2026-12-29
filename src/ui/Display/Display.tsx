@@ -1,4 +1,5 @@
 import { useRef, type ComponentProps, type CSSProperties, type ReactNode } from "react";
+import { CodeDialog, CodeExpandButton, useCodeDialog } from "../CodeExpand/CodeExpand";
 import { CopyButton } from "../CopyButton/CopyButton";
 import { cx } from "../utils";
 import "./Display.css";
@@ -55,12 +56,20 @@ export function Badge({ variant = "default", icon, color, className, children, o
 
 export function CodeBlock({ children, filled }: { children: ReactNode; filled?: boolean }) {
   const ref = useRef<HTMLPreElement>(null);
+  const dialog = useCodeDialog();
+  const getText = () => ref.current?.innerText ?? "";
   return (
     <div className="ui-code-wrap">
       <pre ref={ref} className={cx("ui-code", filled && "ui-code--filled")}>
         {children}
       </pre>
-      <CopyButton label="复制" getText={() => ref.current?.innerText ?? ""} />
+      <div className="ui-code-actions">
+        <CodeExpandButton onClick={dialog.show} />
+        <CopyButton label="复制" getText={getText} />
+      </div>
+      <CodeDialog open={dialog.open} title="代码" getText={getText} onClose={dialog.hide}>
+        {children}
+      </CodeDialog>
     </div>
   );
 }

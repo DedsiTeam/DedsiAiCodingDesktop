@@ -2,6 +2,7 @@ import "./theme.css";
 
 export { Button, IconButton, type ButtonProps, type IconButtonProps } from "./Button/Button";
 export { Collapsible, type CollapsibleProps } from "./Collapsible/Collapsible";
+export { CodeDialog, CodeExpandButton, useCodeDialog } from "./CodeExpand/CodeExpand";
 export { CopyButton } from "./CopyButton/CopyButton";
 export { DiffView, type DiffViewProps } from "./DiffView/DiffView";
 export { parseDiff } from "./DiffView/parseDiff";
@@ -37,6 +38,7 @@ export { Markdown, type MarkdownProps } from "./Markdown/Markdown";
 export { OptionList, type OptionListItem, type OptionListProps } from "./OptionList/OptionList";
 export { ResizeHandle, type ResizeHandleProps } from "./ResizeHandle/ResizeHandle";
 export { Select, type SelectOption, type SelectProps } from "./Select/Select";
+export { Switch, type SwitchProps } from "./Switch/Switch";
 export { Surface, type SurfaceProps } from "./Surface/Surface";
 export { Toast, type ToastProps } from "./Toast/Toast";
 export { cx } from "./utils";

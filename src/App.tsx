@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, useState, type PointerEvent as ReactPointe
 import { Plus } from "lucide-react";
 import { StatusDot } from "./components/Agent";
 import { LayoutMenu } from "./LayoutMenu";
+import { McpPanel } from "./McpPanel";
 import { defaultPaneWidth } from "./agents";
 import logo from "./assets/logo.png";
 import { PaneView } from "./pane/PaneView";
@@ -139,6 +140,7 @@ export default function App() {
           <QuotaPanel />
         </div>
         <div className="topbar-actions">
+          <McpPanel />
           <LayoutMenu layout={layout} onChange={setLayout} onReset={resetWidths} isDefault={isDefault} />
           {newPaneButton}
         </div>

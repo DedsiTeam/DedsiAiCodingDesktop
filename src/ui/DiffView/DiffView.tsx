@@ -4,11 +4,20 @@ import { Button, IconButton } from "../Button/Button";
 import { CopyButton } from "../CopyButton/CopyButton";
 import { Dialog } from "../Dialog/Dialog";
 import { cx } from "../utils";
+import { resolveLocalPath } from "../../paths";
+import { backend } from "../../backend";
+import { useStore } from "../../store";
 import { parseDiff, type DiffRow, type ParsedDiff } from "./parseDiff";
 import "./DiffView.css";
 
 export interface DiffViewProps {
   text: string;
+  basePath?: string | null;
+}
+
+function openDiffPath(path: string, basePath?: string | null) {
+  const resolved = resolveLocalPath(path, basePath) ?? path;
+  void backend.openPath(resolved).catch((e) => useStore.getState().setError(String(e)));
 }
 
 function Line({ row, numbered }: { row: DiffRow; numbered: boolean }) {
@@ -26,14 +35,16 @@ function Line({ row, numbered }: { row: DiffRow; numbered: boolean }) {
   );
 }
 
-function DiffBody({ diff }: { diff: ParsedDiff }) {
+function DiffBody({ diff, basePath }: { diff: ParsedDiff; basePath?: string | null }) {
   return (
     <>
       {diff.files.map((file, index) => (
         <section key={`${file.path ?? "diff"}-${index}`} className="ui-diff__file">
           {file.path && (
             <header className="ui-diff__path" title={file.path}>
-              <span>{file.path}</span>
+              <button type="button" className="path-link" onClick={() => openDiffPath(file.path!, basePath)}>
+                {file.path}
+              </button>
               {diff.files.length > 1 && (
                 <em>
                   +{file.added} −{file.removed}
@@ -52,7 +63,7 @@ function DiffBody({ diff }: { diff: ParsedDiff }) {
   );
 }
 
-export function DiffView({ text }: DiffViewProps) {
+export function DiffView({ text, basePath }: DiffViewProps) {
   const diff = parseDiff(text);
   const [open, setOpen] = useState(false);
   if (!diff) return null;
@@ -69,7 +80,7 @@ export function DiffView({ text }: DiffViewProps) {
             <IconButton label="放大查看" size="sm" icon={<Expand size={13} />} onClick={() => setOpen(true)} />
           </span>
         </div>
-        <DiffBody diff={diff} />
+        <DiffBody diff={diff} basePath={basePath} />
       </div>
       <Dialog
         open={open}
@@ -92,7 +103,7 @@ export function DiffView({ text }: DiffViewProps) {
             <CopyButton label="复制差异" text={text} />
           </div>
           <div className="ui-diff__scroll">
-            <DiffBody diff={diff} />
+            <DiffBody diff={diff} basePath={basePath} />
           </div>
         </div>
       </Dialog>

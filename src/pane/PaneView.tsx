@@ -56,6 +56,7 @@ export function PaneView({
               <strong>{projectName(pane.projectPath!)}</strong>
               <span className="pane-sub">
                 {AGENTS[pane.agent!].name}
+                {pane.worktreePath && <em className="pane-state">隔离</em>}
                 {session && session.status !== "idle" && (
                   <em className={`pane-state ${session.status}`}>
                     <StatusDot status={session.status} />

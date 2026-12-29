@@ -82,9 +82,11 @@ export function PlanApprovalCard({
   item,
   sessionId,
   onLink,
+  basePath,
 }: {
   item: Of<"planApproval">;
   sessionId: string;
+  basePath?: string | null;
   onLink: (href: string) => void;
 }) {
   const reply = useStore((s) => s.reply);
@@ -103,7 +105,7 @@ export function PlanApprovalCard({
       {!item.decision && (
         <>
           <div className="plan-content">
-            <Markdown onLink={onLink}>{item.content}</Markdown>
+            <Markdown basePath={basePath} onLink={onLink}>{item.content}</Markdown>
           </div>
           <Input
             size="sm"
