@@ -461,7 +461,8 @@ export function Composer({ session, paneId, onSend }: { paneId: string; session:
             if (addFiles(e.clipboardData.files)) e.preventDefault();
           }}
           onKeyDown={(e) => {
-            if (e.nativeEvent.isComposing) return;
+            // macOS WebKit 可能在确认候选词的 keydown 前结束组合输入，此时键码仍为 229。
+            if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
             const openSize = menuOpen ? menuSize : mentionOpen ? mentionSize : 0;
             if (openSize > 0 && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
               e.preventDefault();

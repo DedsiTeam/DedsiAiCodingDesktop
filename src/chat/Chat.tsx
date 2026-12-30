@@ -1,7 +1,6 @@
 import { useEffect, useRef } from "react";
 import { ListTree } from "lucide-react";
 import { AGENTS, projectName, sessionCwd } from "../agents";
-import { AgentMark } from "../components/Agent";
 import { useStore } from "../store";
 import { isInteraction, type ChatItem, type Session } from "../types";
 import { Button, Collapsible, EmptyState, Indicator } from "../ui";
@@ -110,7 +109,6 @@ export function Chat({ session, paneId }: { session: Session; paneId: string }) 
         ) : session.items.length === 0 ? (
           <div className="chat-empty">
             <EmptyState
-              icon={<AgentMark agent={session.agent} size={40} />}
               title={AGENTS[session.agent].name}
               description={`在 ${projectName(sessionCwd(session))} 中开始新会话`}
             />

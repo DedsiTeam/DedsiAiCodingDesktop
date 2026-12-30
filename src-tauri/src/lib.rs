@@ -1,4 +1,5 @@
 mod agents;
+mod cli;
 mod files;
 mod images;
 #[cfg(target_os = "macos")]
@@ -419,6 +420,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             bootstrap,
+            cli::cli_version,
+            cli::cli_update_available,
+            cli::update_cli,
             terminal::terminal_open,
             terminal::terminal_write,
             terminal::terminal_resize,

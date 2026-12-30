@@ -29,8 +29,11 @@ function DialogPanel({ title, children, footer, onClose, width = 400, className,
     (focusables()[0] ?? panelRef.current)?.focus();
 
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") closeRef.current();
-      if (e.key !== "Tab") return;
+      if (e.key !== "Escape" && e.key !== "Tab") return;
+      // 嵌套弹窗只由最上层处理关闭和焦点循环。
+      const panels = document.querySelectorAll(".ui-dialog__overlay > .ui-dialog");
+      if (panels[panels.length - 1] !== panelRef.current) return;
+      if (e.key === "Escape") return closeRef.current();
       const list = focusables();
       if (!list.length) return e.preventDefault();
       const first = list[0];

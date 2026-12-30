@@ -42,7 +42,7 @@
   color: var(--g700);
 }
 .ui-list-item.is-selected .ui-list-item__title {
-  color: var(--theme);
+  color: var(--theme-text);
   font-weight: 600;
 }
 .ui-list-item__desc {
@@ -92,7 +92,7 @@
 .ui-choice.is-selected {
   background: rgba(255, 255, 255, 0.72);
   border-color: var(--theme);
-  color: var(--theme);
+  color: var(--theme-text);
   font-weight: 600;
 }
 .ui-choice:disabled {

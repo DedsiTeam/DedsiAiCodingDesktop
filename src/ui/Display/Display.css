@@ -4,7 +4,7 @@
   flex: none;
   border-radius: 32%;
   background: var(--theme);
-  color: var(--white);
+  color: var(--on-theme);
   font-weight: 700;
 }
 .ui-avatar--image {
@@ -33,7 +33,7 @@
   width: 9px;
   height: 9px;
   background: var(--theme);
-  border: 2px solid rgba(11, 19, 43, 0.2);
+  border: 2px solid var(--theme-line);
   background-clip: padding-box;
   animation: ui-pulse 1.6s ease-in-out infinite;
 }
@@ -63,7 +63,7 @@
 }
 .ui-badge--strong {
   background: var(--theme);
-  color: var(--white);
+  color: var(--on-theme);
   border-color: var(--theme);
 }
 .ui-badge--strong .ui-indicator {

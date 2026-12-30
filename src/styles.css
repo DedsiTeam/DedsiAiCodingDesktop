@@ -50,6 +50,12 @@
   align-items: center;
   gap: 8px;
 }
+:is(.topbar-actions, .topbar-center) .ui-icon-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: inherit;
+}
 
 .topbar-center {
   position: absolute;
@@ -58,12 +64,10 @@
 }
 
 /* Quota panel */
-.quota-trigger.ui-btn {
-  border-radius: 999px;
-  gap: 7px;
-}
-.quota-trigger > svg:last-child {
-  opacity: 0.65;
+.quota-footer {
+  display: flex;
+  justify-content: center;
+  margin-top: 14px;
 }
 .spinning {
   animation: ui-spin 0.9s linear infinite;
@@ -158,7 +162,7 @@
 }
 .quota-row strong {
   font-weight: 600;
-  color: var(--theme);
+  color: var(--g700);
 }
 .quota-note {
   margin-top: auto;
@@ -173,7 +177,7 @@
   overflow-wrap: anywhere;
 }
 .quota-error {
-  color: var(--theme);
+  color: var(--theme-text);
 }
 
 /* Pane layout */
@@ -363,7 +367,7 @@ body:has(.hidden-panes) .ui-toast {
   color: var(--g700);
 }
 .pane-state.waiting {
-  color: var(--theme);
+  color: var(--theme-text);
   font-weight: 600;
 }
 .pane-actions {
@@ -574,7 +578,7 @@ body:has(.hidden-panes) .ui-toast {
 }
 .question-title {
   font-weight: 600;
-  color: var(--theme);
+  color: var(--g700);
 }
 .interaction-answer {
   font-size: 12px;
@@ -603,7 +607,7 @@ body:has(.hidden-panes) .ui-toast {
   border-radius: 12px;
   border: 1px solid var(--theme-line);
   background: rgba(255, 255, 255, 0.62);
-  color: var(--theme);
+  color: var(--g700);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -668,7 +672,7 @@ body:has(.hidden-panes) .ui-toast {
   text-decoration: line-through;
 }
 .plan .in_progress {
-  color: var(--theme);
+  color: var(--theme-text);
   font-weight: 600;
 }
 .chat-pending,
@@ -733,7 +737,7 @@ body:has(.hidden-panes) .ui-toast {
   position: relative;
   padding: 2px 7px 10px;
   font-size: 14px;
-  color: var(--theme);
+  color: var(--g700);
 }
 .composer > .ui-textarea::placeholder {
   color: #667184;
@@ -750,7 +754,7 @@ body:has(.hidden-panes) .ui-toast {
 .composer-bar .ui-icon-btn:not(.send-btn):hover {
   background: #ffffff87;
   box-shadow: inset 0 1px 1px #ffffffd9, 0 1px 4px #253c6212;
-  color: var(--theme);
+  color: var(--g700);
 }
 .composer-bar .ui-icon-btn:not(.send-btn) {
   border-radius: 50%;
@@ -792,7 +796,7 @@ body:has(.hidden-panes) .ui-toast {
 }
 .slash-item strong {
   flex: none;
-  color: var(--theme);
+  color: var(--g700);
   font-weight: 650;
 }
 .slash-item span {
@@ -818,8 +822,6 @@ body:has(.hidden-panes) .ui-toast {
 .composer-bar .send-btn {
   width: 32px;
   height: 32px;
-  background: linear-gradient(155deg, #384964, var(--theme) 75%);
-  box-shadow: inset 0 1px 2px #ffffff66, 0 2px 6px #16284b26;
 }
 .composer-bar .send-btn:disabled {
   opacity: 1;
@@ -910,7 +912,7 @@ body:has(.hidden-panes) .ui-toast {
   border-color: var(--theme-line);
 }
 .project-item .ui-list-item__title {
-  color: var(--theme);
+  color: var(--g700);
   font-size: 13px;
   font-weight: 550;
 }
@@ -938,7 +940,7 @@ body:has(.hidden-panes) .ui-toast {
 .setup-error {
   margin: 10px 2px 0;
   font-size: 12px;
-  color: var(--theme);
+  color: var(--g700);
   overflow-wrap: anywhere;
 }
 .setup-footer .ui-indicator {
@@ -1079,7 +1081,7 @@ body:has(.hidden-panes) .ui-toast {
   font-size: 12px;
 }
 .tree-tag {
-  color: var(--theme);
+  color: var(--theme-text);
   font-weight: 500;
 }
 

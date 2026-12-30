@@ -20,7 +20,7 @@
 }
 .ui-options__item.is-checked {
   border-color: var(--theme);
-  color: var(--theme);
+  color: var(--theme-text);
 }
 .ui-options__box {
   flex: none;
@@ -31,7 +31,7 @@
   margin-top: 2px;
   border-radius: 50%;
   border: 1px solid var(--g400);
-  color: var(--white);
+  color: var(--on-theme);
 }
 .ui-options--multiple .ui-options__box {
   border-radius: 4px;

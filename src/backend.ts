@@ -34,6 +34,10 @@ export interface WorktreeInfo {
 }
 
 export const backend = {
+  cliVersion: (agent: AgentId) => invoke<string | null>("cli_version", { agent }),
+  cliUpdateAvailable: (agent: AgentId, current: string) =>
+    invoke<string | null>("cli_update_available", { agent, current }),
+  updateCli: (agent: AgentId) => invoke<void>("update_cli", { agent }),
   worktreeInfo: (project: string) => invoke<WorktreeInfo>("worktree_info", { project }),
   checkWorktree: (project: string, path: string) => invoke<void>("check_worktree", { project, path }),
   createWorktree: (project: string, branch: string, base: string | null) =>

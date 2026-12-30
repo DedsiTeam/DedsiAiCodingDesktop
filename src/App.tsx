@@ -2,14 +2,14 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } f
 import { Eye, Plus } from "lucide-react";
 import { StatusDot } from "./components/Agent";
 import { LayoutMenu } from "./LayoutMenu";
-import { McpPanel } from "./McpPanel";
+import { SettingsPanel } from "./SettingsPanel";
 import logo from "./assets/logo.png";
 import { HiddenPanes } from "./pane/HiddenPanes";
 import { PaneView } from "./pane/PaneView";
 import { QuotaPanel } from "./QuotaPanel";
 import { paneCwd, useStore } from "./store";
 import { closeTerminals, toggleTerminal, useDocks } from "./terminal/state";
-import { Avatar, Badge, Button, EmptyState, Surface, Toast, cx } from "./ui";
+import { Avatar, Badge, Button, EmptyState, IconButton, Surface, Toast, cx } from "./ui";
 
 const closeError = () => useStore.getState().setError(null);
 
@@ -147,11 +147,6 @@ export default function App() {
   const shown = panes.filter((p) => !p.hidden);
   const visible = maximized ? shown.filter((p) => p.id === maximized) : shown;
   const mode = maximized ? "single" : layout;
-  const newPaneButton = (
-    <Button variant="primary" icon={<Plus size={15} />} onClick={addPane}>
-      新建面板
-    </Button>
-  );
 
   return (
     <div className={cx("app", maximized && "is-fullscreen", dragging && "is-dragging")}>
@@ -180,10 +175,10 @@ export default function App() {
         <div className="topbar-center">
           <QuotaPanel />
         </div>
-        <div className="topbar-actions">
-          <McpPanel />
+        <div className="topbar-actions" role="group" aria-label="面板工具">
+          <IconButton label="新建面板" icon={<Plus size={17} />} onClick={addPane} />
           <LayoutMenu layout={layout} onChange={setLayout} />
-          {newPaneButton}
+          <SettingsPanel />
         </div>
       </header>
 
@@ -195,7 +190,9 @@ export default function App() {
               title="开始一个新面板"
               description="选择 Agent 和项目，多个会话可以并排同时运行。"
             >
-              {newPaneButton}
+              <Button variant="primary" icon={<Plus size={15} />} onClick={addPane}>
+                新建面板
+              </Button>
             </EmptyState>
           </Surface>
         </div>

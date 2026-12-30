@@ -3,7 +3,7 @@ import { Gauge, RefreshCw } from "lucide-react";
 import { AGENT_LIST } from "./agents";
 import { backend } from "./backend";
 import type { Agent, AgentId, Quota } from "./types";
-import { Badge, Button, HoverCard, Indicator, Progress } from "./ui";
+import { Badge, Button, IconButton, HoverCard, Indicator, Progress } from "./ui";
 
 const ACCENT: Record<AgentId, string> = {
   grok: "#7c5cff",
@@ -147,26 +147,24 @@ export function QuotaPanel() {
       label="订阅与额度"
       width={columns * 300 + 40}
       trigger={(props) => (
-        <Button
-          {...props}
-          className="quota-trigger"
-          title="悬停查看，点击同步额度"
-          aria-busy={loading}
-          icon={<Gauge size={15} />}
-          suffix={<RefreshCw size={13} className={loading ? "spinning" : undefined} />}
-          onClick={() => {
-            props.onClick();
-            if (!loading) refresh();
-          }}
-        >
-          订阅与额度
-        </Button>
+        <IconButton {...props} label="订阅与额度" icon={<Gauge size={17} />} />
       )}
     >
       <div className="quota-grid" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
         {AGENT_LIST.map((a) => (
           <QuotaSection key={a.id} agent={a} entry={current[a.id]} />
         ))}
+      </div>
+      <div className="quota-footer">
+        <Button
+          variant="primary"
+          icon={<RefreshCw size={15} className={loading ? "spinning" : undefined} />}
+          aria-busy={loading}
+          disabled={loading}
+          onClick={refresh}
+        >
+          {loading ? "同步中…" : "点击同步"}
+        </Button>
       </div>
     </HoverCard>
   );

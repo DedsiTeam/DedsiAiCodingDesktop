@@ -45,7 +45,7 @@
   overflow: hidden;
 }
 .ui-dialog__body strong {
-  color: var(--theme);
+  color: var(--g700);
 }
 .ui-dialog__footer {
   display: flex;

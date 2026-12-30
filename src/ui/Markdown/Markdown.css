@@ -42,11 +42,11 @@
   font-size: 14px;
 }
 .ui-markdown strong,
-.ui-markdown :is(h1, h2, h3, h4),
-.ui-markdown a {
-  color: var(--theme);
+.ui-markdown :is(h1, h2, h3, h4) {
+  color: var(--g700);
 }
 .ui-markdown a {
+  color: var(--theme-text);
   text-underline-offset: 2px;
 }
 .ui-markdown blockquote {
@@ -77,7 +77,7 @@
 }
 .ui-markdown th {
   background: var(--g100);
-  color: var(--theme);
+  color: var(--g700);
 }
 .ui-markdown code {
   font-family: var(--mono);

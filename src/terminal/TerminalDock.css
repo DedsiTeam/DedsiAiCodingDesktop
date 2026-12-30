@@ -72,7 +72,7 @@
 .terminal-tabs button:hover { background: #ffffff59; }
 .terminal-tabs [aria-selected="true"] {
   background: #ffffff96;
-  color: var(--theme);
+  color: var(--g700);
   box-shadow: inset 0 0 0 1px #ffffffbf;
 }
 .terminal-tabs span { color: var(--g500); }

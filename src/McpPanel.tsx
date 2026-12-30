@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Cable, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { Plus, RefreshCw, Trash2 } from "lucide-react";
 import { backend } from "./backend";
 import { useStore } from "./store";
 import type { McpServer, McpStatus, Pair, Project } from "./types";
@@ -45,10 +45,9 @@ function scopeLabel(server: McpServer, projects: Project[]) {
 
 export function McpPanel() {
   const projects = useStore((s) => s.projects);
-  const [open, setOpen] = useState(false);
   const [servers, setServers] = useState<McpServer[]>([]);
   const [status, setStatus] = useState<Record<string, McpStatus>>({});
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState<McpServer | null>(null);
@@ -64,9 +63,7 @@ export function McpPanel() {
       .catch((e) => setError(String(e)));
   };
 
-  const load = () => {
-    setLoading(true);
-    setError(null);
+  useEffect(() => {
     backend
       .listMcp()
       .then((list) => {
@@ -75,11 +72,7 @@ export function McpPanel() {
       })
       .catch((e) => setError(String(e)))
       .finally(() => setLoading(false));
-  };
-
-  useEffect(() => {
-    if (open) load();
-  }, [open]);
+  }, []);
 
   /** 保存整份列表。后端会补回 MyWorkTodos，并拒绝删除它。 */
   const persist = async (next: McpServer[]) => {
@@ -127,23 +120,14 @@ export function McpPanel() {
 
   return (
     <>
-      <Button icon={<Cable size={15} />} onClick={() => setOpen(true)}>
-        MCP
-      </Button>
-      <Dialog
-        open={open}
-        title="MCP 连接器"
-        width={560}
-        onClose={() => setOpen(false)}
-        footer={
-          <>
-            <Button onClick={() => setOpen(false)}>关闭</Button>
-            <Button icon={<Plus size={14} />} onClick={() => openDraft()} disabled={saving}>
-              添加
-            </Button>
-          </>
-        }
-      >
+      <section aria-label="MCP 连接器">
+        <div className="settings-heading">
+          <strong>MCP 连接器</strong>
+          <Button size="sm" icon={<Plus size={14} />} onClick={() => openDraft()} disabled={saving || loading}>
+            添加
+          </Button>
+        </div>
+        {loading && <p className="mcp-hint">正在加载连接器…</p>}
         {/* 已打开的会话不会立刻换连接器，需要重新打开。 */}
         <p className="mcp-hint">改动会在下次打开会话时生效。MyWorkTodos 默认保留，不能删除。</p>
         {error && <p className="mcp-error">{error}</p>}
@@ -196,7 +180,7 @@ export function McpPanel() {
             );
           })}
         </div>
-      </Dialog>
+      </section>
 
       <Dialog
         open={!!draft}

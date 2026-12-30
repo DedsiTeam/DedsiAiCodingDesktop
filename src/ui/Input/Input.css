@@ -33,7 +33,7 @@
   border: 0;
   outline: 0;
   background: transparent;
-  color: var(--theme);
+  color: var(--g700);
 }
 
 .ui-textarea {

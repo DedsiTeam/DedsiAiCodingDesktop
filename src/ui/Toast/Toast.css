@@ -15,7 +15,7 @@
   outline: 1px solid rgba(28, 42, 68, 0.12);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
-  color: var(--theme);
+  color: var(--g700);
   font-size: 12.5px;
   line-height: 1.5;
   overflow-wrap: anywhere;

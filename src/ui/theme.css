@@ -1,7 +1,9 @@
 :root {
-  --theme: #0b132b;
-  --theme-hover: rgba(11, 19, 43, 0.88);
-  --theme-line: rgba(11, 19, 43, 0.28);
+  --theme: #ff6700;
+  --theme-text: #983900;
+  --on-theme: #1c1c1e;
+  --theme-hover: #f06000;
+  --theme-line: rgba(255, 103, 0, 0.42);
   --white: #ffffff;
   --g50: #f7f7f8;
   --g100: #efeff1;
@@ -63,7 +65,7 @@ textarea::placeholder {
 }
 
 :focus-visible {
-  outline: 2px solid rgba(11, 19, 43, 0.35);
+  outline: 2px solid var(--theme);
   outline-offset: 1px;
 }
 
