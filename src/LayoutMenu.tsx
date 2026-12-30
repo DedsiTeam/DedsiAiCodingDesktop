@@ -24,7 +24,8 @@ export function LayoutMenu({
   }));
   return (
     <Dropdown
-      align="end"
+      align="start"
+      placement="right"
       items={items}
       trigger={(props) => (
         <IconButton {...props} label={`切换布局（当前为${current.label}）`} icon={<current.Icon size={17} />} />

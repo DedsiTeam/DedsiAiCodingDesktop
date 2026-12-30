@@ -151,78 +151,86 @@ export default function App() {
   return (
     <div className={cx("app", maximized && "is-fullscreen", dragging && "is-dragging")}>
       <header className="topbar">
-        <div className="brand">
+        <div className="brand" title={import.meta.env.DEV ? "DedsiAi Dev" : "DedsiAi"}>
           <Avatar text="D" src={logo} size={28} />
           <span className="brand-name">{import.meta.env.DEV ? "DedsiAi Dev" : "DedsiAi"}</span>
         </div>
+        <div className="topbar-actions" role="group" aria-label="面板工具">
+          <IconButton label="新建面板" icon={<Plus size={17} />} onClick={addPane} />
+          <LayoutMenu layout={layout} onChange={setLayout} />
+          <div className="topbar-center">
+            <QuotaPanel />
+          </div>
+          <SettingsPanel />
+        </div>
         <div className="topbar-status">
           {running.length > 0 && (
-            <Badge icon={<StatusDot status="running" />} title="跳转到会话" onClick={() => focusSession(running[0].id)}>
-              {running.length} 个运行中
+            <Badge
+              icon={<StatusDot status="running" />}
+              title={`${running.length} 个运行中`}
+              aria-label={`${running.length} 个运行中，跳转到会话`}
+              onClick={() => focusSession(running[0].id)}
+            >
+              {running.length}
             </Badge>
           )}
           {waiting.length > 0 && (
             <Badge
               variant="strong"
               icon={<StatusDot status="waiting" />}
-              title="跳转到会话"
+              title={`${waiting.length} 个等待确认`}
+              aria-label={`${waiting.length} 个等待确认，跳转到会话`}
               onClick={() => focusSession(waiting[0].id)}
             >
-              {waiting.length} 个等待确认
+              {waiting.length}
             </Badge>
           )}
         </div>
-        <div className="topbar-center">
-          <QuotaPanel />
-        </div>
-        <div className="topbar-actions" role="group" aria-label="面板工具">
-          <IconButton label="新建面板" icon={<Plus size={17} />} onClick={addPane} />
-          <LayoutMenu layout={layout} onChange={setLayout} />
-          <SettingsPanel />
-        </div>
       </header>
 
-      {!ready ? null : panes.length === 0 ? (
-        <div className="empty-app">
-          <Surface variant="glass" className="empty-card">
-            <EmptyState
-              icon={<Avatar text="D" src={logo} size={48} />}
-              title="开始一个新面板"
-              description="选择 Agent 和项目，多个会话可以并排同时运行。"
-            >
-              <Button variant="primary" icon={<Plus size={15} />} onClick={addPane}>
-                新建面板
-              </Button>
-            </EmptyState>
-          </Surface>
-        </div>
-      ) : shown.length === 0 ? (
-        <div className="empty-app">
-          <Surface variant="glass" className="empty-card">
-            <EmptyState
-              icon={<Avatar text="D" src={logo} size={48} />}
-              title={`${panes.length} 个面板已隐藏`}
-              description="隐藏的面板会继续运行，可以随时重新打开。"
-            >
-              <Button variant="primary" icon={<Eye size={15} />} onClick={() => showPanes()}>
-                {panes.length > 1 ? "全部打开" : "打开面板"}
-              </Button>
-            </EmptyState>
-          </Surface>
-        </div>
-      ) : (
-        <main className={`pane-row layout-${mode}`} ref={rowRef}>
-          {visible.map((pane) => (
-            <PaneView
-              key={pane.id}
-              pane={pane}
-              dragging={dragging === pane.id}
-              onDragStart={(e) => startDrag(pane.id, e)}
-            />
-          ))}
-        </main>
-      )}
-      {ready && !maximized && <HiddenPanes />}
+      <div className="app-main">
+        {!ready ? null : panes.length === 0 ? (
+          <div className="empty-app">
+            <Surface variant="glass" className="empty-card">
+              <EmptyState
+                icon={<Avatar text="D" src={logo} size={48} />}
+                title="开始一个新面板"
+                description="选择 Agent 和项目，多个会话可以并排同时运行。"
+              >
+                <Button variant="primary" icon={<Plus size={15} />} onClick={addPane}>
+                  新建面板
+                </Button>
+              </EmptyState>
+            </Surface>
+          </div>
+        ) : shown.length === 0 ? (
+          <div className="empty-app">
+            <Surface variant="glass" className="empty-card">
+              <EmptyState
+                icon={<Avatar text="D" src={logo} size={48} />}
+                title={`${panes.length} 个面板已隐藏`}
+                description="隐藏的面板会继续运行，可以随时重新打开。"
+              >
+                <Button variant="primary" icon={<Eye size={15} />} onClick={() => showPanes()}>
+                  {panes.length > 1 ? "全部打开" : "打开面板"}
+                </Button>
+              </EmptyState>
+            </Surface>
+          </div>
+        ) : (
+          <main className={`pane-row layout-${mode}`} ref={rowRef}>
+            {visible.map((pane) => (
+              <PaneView
+                key={pane.id}
+                pane={pane}
+                dragging={dragging === pane.id}
+                onDragStart={(e) => startDrag(pane.id, e)}
+              />
+            ))}
+          </main>
+        )}
+        {ready && !maximized && <HiddenPanes />}
+      </div>
       <Toast message={error} onClose={closeError} />
     </div>
   );

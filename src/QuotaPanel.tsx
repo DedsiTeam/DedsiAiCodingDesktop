@@ -3,7 +3,7 @@ import { Gauge, RefreshCw } from "lucide-react";
 import { AGENT_LIST } from "./agents";
 import { backend } from "./backend";
 import type { Agent, AgentId, Quota } from "./types";
-import { Badge, Button, IconButton, HoverCard, Indicator, Progress } from "./ui";
+import { Badge, IconButton, HoverCard, Indicator, Progress } from "./ui";
 
 const ACCENT: Record<AgentId, string> = {
   grok: "#7c5cff",
@@ -35,7 +35,7 @@ function QuotaSection({ agent, entry }: { agent: Agent; entry?: Entry }) {
     <section
       className="quota-section"
       aria-label={agent.name}
-      style={{ gridColumn: `span ${Math.max(1, q?.groups.length ?? 1)}`, "--accent": accent } as CSSProperties}
+      style={{ "--accent": accent } as CSSProperties}
     >
       <div className="quota-head">
         <strong>{agent.name}</strong>
@@ -140,31 +140,30 @@ export function QuotaPanel() {
   }, []);
 
   const loading = AGENT_LIST.some((a) => current[a.id]?.loading);
-  const columns = AGENT_LIST.reduce((n, a) => n + Math.max(1, current[a.id]?.data?.groups.length ?? 1), 0);
 
   return (
     <HoverCard
       label="订阅与额度"
-      width={columns * 300 + 40}
+      width={360}
+      placement="right"
       trigger={(props) => (
         <IconButton {...props} label="订阅与额度" icon={<Gauge size={17} />} />
       )}
     >
-      <div className="quota-grid" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
-        {AGENT_LIST.map((a) => (
-          <QuotaSection key={a.id} agent={a} entry={current[a.id]} />
-        ))}
-      </div>
-      <div className="quota-footer">
-        <Button
-          variant="primary"
-          icon={<RefreshCw size={15} className={loading ? "spinning" : undefined} />}
+      <div className="quota-header">
+        <strong>订阅与额度</strong>
+        <IconButton
+          label={loading ? "同步中…" : "点击同步"}
+          icon={<RefreshCw size={16} className={loading ? "spinning" : undefined} />}
           aria-busy={loading}
           disabled={loading}
           onClick={refresh}
-        >
-          {loading ? "同步中…" : "点击同步"}
-        </Button>
+        />
+      </div>
+      <div className="quota-grid">
+        {AGENT_LIST.map((a) => (
+          <QuotaSection key={a.id} agent={a} entry={current[a.id]} />
+        ))}
       </div>
     </HoverCard>
   );

@@ -28,7 +28,7 @@ export interface DropdownProps {
   items: DropdownEntry[];
   trigger: (props: DropdownTriggerProps) => ReactNode;
   label?: string;
-  placement?: "top" | "bottom";
+  placement?: "top" | "bottom" | "right";
   align?: "start" | "end";
   width?: number;
   className?: string;
@@ -57,14 +57,20 @@ export function Dropdown({ items, trigger, label, placement = "bottom", align = 
     if (!open || !triggerRef.current || !menuRef.current) return;
     const t = triggerRef.current.getBoundingClientRect();
     const m = menuRef.current.getBoundingClientRect();
-    const below = t.bottom + GAP;
-    const above = t.top - GAP - m.height;
-    let top = placement === "top" ? above : below;
-    if (placement === "top" && above < EDGE) top = below;
-    if (placement === "bottom" && below + m.height > window.innerHeight - EDGE) top = above;
-    const rawLeft = align === "end" ? t.right - m.width : t.left;
-    const left = Math.max(EDGE, Math.min(rawLeft, window.innerWidth - m.width - EDGE));
-    setPos({ left, top: Math.max(EDGE, top) });
+    if (placement === "right") {
+      const left = Math.max(EDGE, Math.min(t.right + GAP, window.innerWidth - m.width - EDGE));
+      const top = Math.max(EDGE, Math.min(t.top, window.innerHeight - m.height - EDGE));
+      setPos({ left, top });
+    } else {
+      const below = t.bottom + GAP;
+      const above = t.top - GAP - m.height;
+      let top = placement === "top" ? above : below;
+      if (placement === "top" && above < EDGE) top = below;
+      if (placement === "bottom" && below + m.height > window.innerHeight - EDGE) top = above;
+      const rawLeft = align === "end" ? t.right - m.width : t.left;
+      const left = Math.max(EDGE, Math.min(rawLeft, window.innerWidth - m.width - EDGE));
+      setPos({ left, top: Math.max(EDGE, top) });
+    }
 
     const list = enabledItems();
     (list.find((el) => el.getAttribute("aria-checked") === "true") ?? list[0])?.focus({ preventScroll: true });

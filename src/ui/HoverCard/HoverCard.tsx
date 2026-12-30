@@ -14,6 +14,7 @@ export interface HoverCardProps {
   children: ReactNode;
   label: string;
   width?: number;
+  placement?: "bottom" | "right";
   onOpenChange?: (open: boolean) => void;
   className?: string;
 }
@@ -22,10 +23,10 @@ const GAP = 8;
 const EDGE = 8;
 
 /** A panel that opens on hover and can be pinned open by clicking the trigger. */
-export function HoverCard({ trigger, children, label, width = 360, onOpenChange, className }: HoverCardProps) {
+export function HoverCard({ trigger, children, label, width = 360, placement = "bottom", onOpenChange, className }: HoverCardProps) {
   const [open, setOpen] = useState(false);
   const [pinned, setPinned] = useState(false);
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  const [pos, setPos] = useState<{ left: number; top: number; maxWidth?: number } | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -56,15 +57,24 @@ export function HoverCard({ trigger, children, label, width = 360, onOpenChange,
     if (!open) return;
     const place = () => {
       const t = rootRef.current?.getBoundingClientRect();
-      const p = panelRef.current?.getBoundingClientRect();
-      if (!t || !p) return;
+      const panel = panelRef.current;
+      const p = panel?.getBoundingClientRect();
+      if (!t || !panel || !p) return;
+      if (placement === "right") {
+        const left = Math.max(EDGE, t.right + GAP);
+        const maxWidth = Math.max(0, window.innerWidth - left - EDGE);
+        const height = Math.min(p.height, window.innerHeight - EDGE * 2);
+        const top = Math.max(EDGE, Math.min(t.top, window.innerHeight - height - EDGE));
+        setPos((prev) => (prev && prev.left === left && prev.top === top && prev.maxWidth === maxWidth ? prev : { left, top, maxWidth }));
+        return;
+      }
       const raw = t.left + t.width / 2 - p.width / 2;
       setPos({ left: Math.max(EDGE, Math.min(raw, window.innerWidth - p.width - EDGE)), top: t.bottom + GAP });
     };
     place();
     window.addEventListener("resize", place);
     return () => window.removeEventListener("resize", place);
-  }, [open, width]);
+  }, [open, width, placement, pos?.maxWidth]);
 
   useEffect(() => {
     if (!open) return;
@@ -101,7 +111,7 @@ export function HoverCard({ trigger, children, label, width = 360, onOpenChange,
             role="dialog"
             aria-label={label}
             className="ui-hover-card__panel"
-            style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, width, visibility: pos ? "visible" : "hidden" }}
+            style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, width, maxWidth: pos?.maxWidth, visibility: pos ? "visible" : "hidden" }}
             onMouseEnter={enter}
             onMouseLeave={leave}
           >
