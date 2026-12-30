@@ -449,7 +449,7 @@ pub async fn discard(allowed: &[String], project: &str, cwd: &str, paths: Vec<St
     refreshed(allowed, project, cwd).await
 }
 
-pub async fn create_branch(allowed: &[String], project: &str, cwd: &str, branch: &str) -> Result<RepoStatus, String> {
+pub async fn create_branch(allowed: &[String], project: &str, cwd: &str, branch: &str, base: Option<&str>) -> Result<RepoStatus, String> {
     ensure_cwd(allowed, project, cwd).await?;
     let branch = branch.trim();
     if branch.is_empty() || branch.starts_with('-') {
@@ -462,7 +462,22 @@ pub async fn create_branch(allowed: &[String], project: &str, cwd: &str, branch:
     if status.branches.iter().any(|name| name == branch) {
         return Err("分支已存在".into());
     }
-    git(cwd, &["switch", "-c", branch], LOCAL_TIMEOUT).await?;
+    let start = match base.map(str::trim).filter(|name| !name.is_empty()) {
+        Some(base) => {
+            if base.starts_with('-') || !status.branches.iter().any(|name| name == base) {
+                return Err("起始分支不存在".into());
+            }
+            if status.dirty > 0 && (status.detached || status.branch != base) {
+                return Err("工作区有未提交改动时，只能从当前分支创建".into());
+            }
+            Some(format!("refs/heads/{base}"))
+        }
+        None => None,
+    };
+    match start.as_deref() {
+        Some(start) => git(cwd, &["switch", "-c", branch, start], LOCAL_TIMEOUT).await?,
+        None => git(cwd, &["switch", "-c", branch], LOCAL_TIMEOUT).await?,
+    };
     refreshed(allowed, project, cwd).await
 }
 

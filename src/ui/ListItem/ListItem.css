@@ -92,7 +92,7 @@
 .ui-choice.is-selected {
   background: rgba(255, 255, 255, 0.72);
   border-color: var(--theme);
-  color: var(--theme-text);
+  color: var(--g700);
   font-weight: 600;
 }
 .ui-choice:disabled {

@@ -9,8 +9,11 @@ import {
   File,
   Folder,
   FolderOpen,
+  GitBranch,
   GitBranchPlus,
   Minus,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
   RefreshCw,
   Undo2,
@@ -19,7 +22,8 @@ import { backend, type GitCommit, type GitFile, type GitRepoStatus } from "./bac
 import { RailIcon } from "./components/RailIcon";
 import { useStore } from "./store";
 import type { Pane, Project } from "./types";
-import { ConfirmDialog, DiffView, IconButton, Input, Select, Textarea } from "./ui";
+import { GitFilePreview } from "./GitFilePreview";
+import { Button, ConfirmDialog, Dialog, DiffView, IconButton, Input, Select, Textarea, cx } from "./ui";
 
 interface RepoTarget {
   project: Project;
@@ -125,7 +129,15 @@ export function GitRailButton({ open, onToggle }: { open: boolean; onToggle: () 
   return <IconButton label="Git 管理" active={open} icon={<RailIcon name="git" />} onClick={onToggle} />;
 }
 
-export function GitWorkspace({ onClose }: { onClose: () => void }) {
+export function GitWorkspace({
+  onClose,
+  leaving = false,
+  onSlideEnd,
+}: {
+  onClose: () => void;
+  leaving?: boolean;
+  onSlideEnd?: () => void;
+}) {
   const projects = useStore((s) => s.projects);
   const panes = useStore((s) => s.panes);
   const targets = useMemo(() => targetsOf(projects, panes), [projects, panes]);
@@ -141,6 +153,10 @@ export function GitWorkspace({ onClose }: { onClose: () => void }) {
   const [picked, setPicked] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const [branchName, setBranchName] = useState("");
+  const [branchBase, setBranchBase] = useState("");
+  const [creatingBranch, setCreatingBranch] = useState(false);
+  const [sideCollapsed, setSideCollapsed] = useState(false);
+  const [branchError, setBranchError] = useState<string | null>(null);
   const [discard, setDiscard] = useState<{ paths: string[]; staged: boolean; label: string } | null>(null);
 
   const target = targets.find((item) => repoKey(item.project.path, item.cwd) === selected) ?? targets[0] ?? null;
@@ -184,6 +200,13 @@ export function GitWorkspace({ onClose }: { onClose: () => void }) {
     void loadSide();
   }, [loadSide, key]);
 
+  useEffect(() => {
+    setCreatingBranch(false);
+    setBranchName("");
+    setBranchBase("");
+    setBranchError(null);
+  }, [key]);
+
   const run = async (action: () => Promise<GitRepoStatus>) => {
     if (!target) return;
     setBusy(true);
@@ -194,6 +217,30 @@ export function GitWorkspace({ onClose }: { onClose: () => void }) {
       await loadSide();
     } catch (reason) {
       setError(String(reason));
+      try {
+        const list = await backend.gitOverview(targets.map((item) => ({ project: item.project.path, cwd: item.cwd })));
+        setStatuses(Object.fromEntries(list.map((item) => [repoKey(item.project, item.cwd), item])));
+      } catch {
+        /* Keep the Git error. Status refresh is only to show a pull that already finished. */
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitBranch = async () => {
+    if (!target || busy || !branchName.trim() || !branchBase) return;
+    setBusy(true);
+    setBranchError(null);
+    try {
+      const next = await backend.gitCreateBranch(target.project.path, target.cwd, branchName.trim(), branchBase);
+      setStatuses((prev) => ({ ...prev, [repoKey(next.project, next.cwd)]: next }));
+      setBranchName("");
+      setBranchBase("");
+      setCreatingBranch(false);
+      await loadSide();
+    } catch (reason) {
+      setBranchError(String(reason));
     } finally {
       setBusy(false);
     }
@@ -219,7 +266,13 @@ export function GitWorkspace({ onClose }: { onClose: () => void }) {
   const locked = busy || loading;
 
   return (
-    <section className="git-workspace" aria-label="Git 管理">
+    <section
+      className={cx("git-workspace", leaving && "is-leaving", sideCollapsed && "is-side-collapsed")}
+      aria-label="Git 管理"
+      onAnimationEnd={(event) => {
+        if (event.target === event.currentTarget) onSlideEnd?.();
+      }}
+    >
       <aside className="git-side">
         <div className="git-side-head">
           <strong>项目</strong>
@@ -255,9 +308,16 @@ export function GitWorkspace({ onClose }: { onClose: () => void }) {
       <div className="git-main">
         <header className="git-toolbar">
           <div className="git-toolbar-title">
-            <strong>{target ? target.project.name : "Git 管理"}</strong>
-            {status?.ok && <span>{syncLabel(status)}</span>}
+            <div className="git-toolbar-name">
+              <IconButton
+                label={sideCollapsed ? "展开项目" : "折叠项目"}
+                icon={sideCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+                onClick={() => setSideCollapsed((collapsed) => !collapsed)}
+              />
+              <strong>{target ? target.project.name : "Git 管理"}</strong>
+            </div>
           </div>
+          {status?.ok && <span className="git-toolbar-sync">{syncLabel(status)}</span>}
           {status?.ok && target && (
             <div className="git-toolbar-actions">
               <Select
@@ -274,28 +334,30 @@ export function GitWorkspace({ onClose }: { onClose: () => void }) {
                   void run(() => backend.gitCheckout(target.project.path, target.cwd, branch));
                 }}
               />
-              <Input
-                size="sm"
-                value={branchName}
-                placeholder="新分支"
-                disabled={locked}
-                onChange={(event) => setBranchName(event.target.value)}
-              />
               <IconButton
                 label="新建分支"
-                disabled={locked || !branchName.trim()}
+                disabled={locked}
                 icon={<GitBranchPlus size={16} />}
-                onClick={() =>
-                  void run(async () => {
-                    const next = await backend.gitCreateBranch(target.project.path, target.cwd, branchName);
-                    setBranchName("");
-                    return next;
-                  })
-                }
+                onClick={() => {
+                  setBranchError(null);
+                  setBranchBase(status.branches.includes(status.branch) ? status.branch : (status.branches[0] ?? ""));
+                  setCreatingBranch(true);
+                }}
               />
               <IconButton label="获取" disabled={locked} icon={<CloudDownload size={16} />} onClick={() => void run(() => backend.gitFetch(target.project.path, target.cwd))} />
               <IconButton label="拉取" disabled={locked} icon={<ArrowDownToLine size={16} />} onClick={() => void run(() => backend.gitPull(target.project.path, target.cwd))} />
               <IconButton label="推送" disabled={locked} icon={<ArrowUpFromLine size={16} />} onClick={() => void run(() => backend.gitPush(target.project.path, target.cwd))} />
+              <IconButton
+                label="同步"
+                disabled={locked}
+                icon={<RefreshCw size={16} />}
+                onClick={() =>
+                  void run(async () => {
+                    await backend.gitPull(target.project.path, target.cwd);
+                    return backend.gitPush(target.project.path, target.cwd);
+                  })
+                }
+              />
             </div>
           )}
           <IconButton label="返回面板" icon={<ArrowLeft size={16} />} onClick={onClose} />
@@ -392,11 +454,7 @@ export function GitWorkspace({ onClose }: { onClose: () => void }) {
               <div className="git-preview-title" title={preview.title}>{preview.title}</div>
             )}
             {preview?.diff && target && <DiffView collapsible text={preview.text} basePath={target.cwd} />}
-            {preview && !preview.diff && (
-              <pre className="git-file-preview">
-                <code>{preview.text}</code>
-              </pre>
-            )}
+            {preview && !preview.diff && <GitFilePreview path={preview.title} text={preview.text} />}
             {!preview && <p className="git-empty">选择左侧的文件或提交查看内容。</p>}
           </div>
         </div>
@@ -426,6 +484,80 @@ export function GitWorkspace({ onClose }: { onClose: () => void }) {
           </footer>
         )}
       </div>
+      <Dialog
+        open={creatingBranch}
+        title="新建分支"
+        onClose={() => {
+          if (busy) return;
+          setCreatingBranch(false);
+          setBranchName("");
+          setBranchBase("");
+          setBranchError(null);
+        }}
+        footer={
+          <>
+            <Button
+              disabled={busy}
+              onClick={() => {
+                setCreatingBranch(false);
+                setBranchName("");
+                setBranchBase("");
+                setBranchError(null);
+              }}
+            >
+              取消
+            </Button>
+            <Button variant="primary" disabled={busy || !branchName.trim() || !branchBase} onClick={() => void submitBranch()}>
+              创建
+            </Button>
+          </>
+        }
+      >
+        <div className="git-branch-form">
+          <p className="git-branch-hint">创建后会切换到新分支。</p>
+          <div className="git-branch-field">
+            <span>起始分支</span>
+            <div className="git-branch-list" role="listbox" aria-label="起始分支">
+              {(status?.branches ?? []).map((branch) => {
+                const blocked = (status?.dirty ?? 0) > 0 && branch !== status?.branch;
+                return (
+                  <button
+                    key={branch}
+                    type="button"
+                    role="option"
+                    aria-selected={branch === branchBase}
+                    disabled={busy || blocked}
+                    className={branch === branchBase ? "git-branch-option is-active" : "git-branch-option"}
+                    onClick={() => setBranchBase(branch)}
+                  >
+                    <GitBranch size={14} />
+                    <span>{branch}</span>
+                    {branch === status?.branch && <em>当前</em>}
+                    {branch === branchBase && <Check size={14} />}
+                  </button>
+                );
+              })}
+            </div>
+            {(status?.dirty ?? 0) > 0 && <p className="git-branch-hint">工作区有未提交改动时，只能从当前分支创建。</p>}
+          </div>
+          <div className="git-branch-field">
+            <span>新分支名</span>
+            <Input
+            value={branchName}
+            placeholder="分支名"
+            aria-label="新分支名"
+            disabled={busy}
+            onChange={(event) => setBranchName(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter") return;
+              event.preventDefault();
+              void submitBranch();
+            }}
+            />
+          </div>
+          {branchError && <p className="git-branch-error">{branchError}</p>}
+        </div>
+      </Dialog>
       <ConfirmDialog
         open={discard != null}
         title="丢弃改动"
@@ -482,7 +614,7 @@ function FileTree({
       {nodes.map((node) => (
         <li key={node.path}>
           {node.children.length > 0 ? (
-            <details open={depth < 1}>
+            <details>
               <summary>
                 <ChevronRight size={14} className="git-tree-chevron" />
                 <Folder size={14} className="git-tree-folder" />

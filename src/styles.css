@@ -97,6 +97,7 @@
 }
 
 .app-main {
+  position: relative;
   flex: 1;
   min-width: 0;
   min-height: 0;
@@ -1417,6 +1418,18 @@ body:has(.hidden-panes) .ui-toast {
 .app-main.is-git > :not(.git-workspace) {
   display: none;
 }
+.app-main.is-git-slide {
+  overflow: hidden;
+}
+.app-main.is-git > .git-workspace,
+.app-main.is-git-slide > .git-workspace {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+}
+.git-workspace.is-side-collapsed {
+  grid-template-columns: minmax(0, 1fr);
+}
 .git-workspace {
   flex: 1;
   min-height: 0;
@@ -1428,6 +1441,33 @@ body:has(.hidden-panes) .ui-toast {
   border-radius: 14px;
   border: 1px solid var(--g200);
   background: var(--white);
+  animation: git-slide-in 280ms ease-out;
+}
+.git-workspace.is-leaving {
+  animation: git-slide-out 240ms ease-in forwards;
+  pointer-events: none;
+}
+@keyframes git-slide-in {
+  from {
+    transform: translateX(calc(-100% - 24px));
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+@keyframes git-slide-out {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(calc(-100% - 24px));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .git-workspace,
+  .git-workspace.is-leaving {
+    animation: none;
+  }
 }
 .git-side {
   min-width: 0;
@@ -1454,6 +1494,14 @@ body:has(.hidden-panes) .ui-toast {
 .git-side-head strong {
   font-size: 13px;
   font-weight: 650;
+}
+.git-workspace.is-side-collapsed .git-side {
+  display: none;
+}
+.git-toolbar-name {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 .git-project {
   width: 100%;
@@ -1495,15 +1543,24 @@ body:has(.hidden-panes) .ui-toast {
   overflow: hidden;
 }
 .git-toolbar {
+  position: relative;
   flex-wrap: wrap;
   padding: 10px 12px;
   border-bottom: 1px solid var(--g200);
 }
 .git-toolbar-title {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: center;
   margin-right: auto;
+}
+.git-toolbar-sync {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--g500);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
 }
 .git-toolbar-actions {
   flex-wrap: wrap;
@@ -1511,6 +1568,84 @@ body:has(.hidden-panes) .ui-toast {
 }
 .git-toolbar .ui-input {
   width: 140px;
+}
+.git-branch-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.git-branch-form .ui-input {
+  width: 100%;
+}
+.git-branch-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.git-branch-field > span {
+  color: var(--g600);
+  font-size: 12px;
+  font-weight: 650;
+}
+.git-branch-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 168px;
+  overflow: auto;
+  padding: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.42);
+}
+.git-branch-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  color: var(--g700);
+  text-align: left;
+}
+.git-branch-option span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.git-branch-option em {
+  color: var(--g500);
+  font-size: 11px;
+  font-style: normal;
+}
+.git-branch-option svg {
+  flex: none;
+  color: var(--g500);
+}
+.git-branch-option:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.7);
+}
+.git-branch-option.is-active {
+  background: rgba(255, 255, 255, 0.86);
+  font-weight: 650;
+}
+.git-branch-option.is-active svg:last-child {
+  color: var(--theme-text);
+}
+.git-branch-hint,
+.git-branch-error {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.git-branch-hint {
+  color: var(--g500);
+}
+.git-branch-error {
+  color: #9b2c2c;
 }
 .git-workspace .ui-btn {
   background: var(--white);
@@ -1624,9 +1759,9 @@ body:has(.hidden-panes) .ui-toast {
 .git-tree {
   padding: 6px;
 }
-.git-tree-nested {
-  margin-left: 12px;
-  padding-left: 6px;
+.git-tree ul.git-tree-nested {
+  margin: 0 0 0 14px;
+  padding: 1px 0 1px 8px;
   border-left: 1px solid var(--g200);
 }
 .git-tree button,
@@ -1699,12 +1834,13 @@ body:has(.hidden-panes) .ui-toast {
 .git-project:hover {
   background: var(--g100);
 }
-.git-tree button,
 .git-commit,
 .git-file {
   border-left: 2px solid transparent;
 }
-.git-tree button.is-active,
+.git-tree button.is-active {
+  background: var(--g50);
+}
 .git-commit.is-active,
 .git-file.is-active,
 .git-file.is-active:hover {
@@ -1736,13 +1872,61 @@ body:has(.hidden-panes) .ui-toast {
   flex: 1;
   min-height: 0;
   margin: 0;
-  padding: 12px;
+  padding: 8px 0 12px;
   overflow: auto;
-  white-space: pre-wrap;
-  word-break: break-word;
+  background: var(--white);
+  color: var(--g700);
   font-family: var(--mono);
-  font-size: 12px;
-  line-height: 1.55;
+  font-size: 12.5px;
+  line-height: 1.65;
+  tab-size: 4;
+}
+.git-code-line {
+  display: flex;
+  align-items: stretch;
+  min-width: max-content;
+  min-height: 1.65em;
+}
+.git-code-no {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  flex: none;
+  width: calc(var(--git-code-digits, 2) * 1ch + 22px);
+  padding: 0 10px 0 8px;
+  border-right: 1px solid var(--g100);
+  background: var(--white);
+  color: var(--g400);
+  text-align: right;
+  user-select: none;
+}
+.git-code-line code {
+  display: block;
+  padding: 0 16px 0 14px;
+  white-space: pre;
+  font: inherit;
+}
+.git-file-preview :is(.hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-built_in, .hljs-type, .hljs-meta) {
+  color: #1d4ed8;
+  font-weight: 700;
+}
+.git-file-preview :is(.hljs-title, .hljs-section, .hljs-name, .hljs-function) {
+  color: #6d28d9;
+  font-weight: 600;
+}
+.git-file-preview :is(.hljs-attr, .hljs-attribute, .hljs-property) {
+  color: #0f6e6b;
+  font-weight: 600;
+}
+.git-file-preview :is(.hljs-string, .hljs-regexp, .hljs-addition) {
+  color: #0f7a45;
+}
+.git-file-preview :is(.hljs-number, .hljs-symbol, .hljs-variable, .hljs-template-variable) {
+  color: #b45309;
+}
+.git-file-preview :is(.hljs-comment, .hljs-quote, .hljs-deletion) {
+  color: #7b8494;
+  font-style: italic;
 }
 .git-commit-bar {
   padding: 8px 12px;

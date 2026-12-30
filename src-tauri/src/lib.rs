@@ -99,9 +99,9 @@ async fn git_discard(state: State<'_, AppState>, project: String, cwd: String, p
 }
 
 #[tauri::command]
-async fn git_create_branch(state: State<'_, AppState>, project: String, cwd: String, branch: String) -> CmdResult<git::RepoStatus> {
+async fn git_create_branch(state: State<'_, AppState>, project: String, cwd: String, branch: String, base: Option<String>) -> CmdResult<git::RepoStatus> {
     let allowed = saved_project_paths(&state)?;
-    git::create_branch(&allowed, &project, &cwd, &branch).await
+    git::create_branch(&allowed, &project, &cwd, &branch, base.as_deref()).await
 }
 
 #[tauri::command]

@@ -29,6 +29,8 @@ export default function App() {
   const rowRef = useRef<HTMLDivElement>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const [gitOpen, setGitOpen] = useState(false);
+  const [gitLeaving, setGitLeaving] = useState(false);
+  const [gitEntered, setGitEntered] = useState(false);
   const [activePane, setActivePane] = useState<string | null>(null);
   const all = Object.values(sessions);
   const running = all.filter((s) => s.status === "running");
@@ -47,6 +49,21 @@ export default function App() {
   useEffect(() => {
     rowRef.current?.scrollTo({ left: 0, top: 0 });
   }, [layout]);
+
+  useEffect(() => {
+    const slidingIn = gitOpen && !gitEntered;
+    if (!gitLeaving && !slidingIn) return;
+    const finish = () => {
+      if (gitLeaving) setGitLeaving(false);
+      else setGitEntered(true);
+    };
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      finish();
+      return;
+    }
+    const timer = window.setTimeout(finish, 400);
+    return () => window.clearTimeout(timer);
+  }, [gitOpen, gitLeaving, gitEntered]);
 
   useEffect(() => {
     if (!maximized) return;
@@ -158,7 +175,20 @@ export default function App() {
             <QuotaPanel />
           </div>
           <SettingsPanel />
-          <GitRailButton open={gitOpen} onToggle={() => setGitOpen((open) => !open)} />
+          <GitRailButton
+            open={gitOpen}
+            onToggle={() => {
+              if (gitOpen) {
+                setGitOpen(false);
+                setGitEntered(false);
+                setGitLeaving(true);
+                return;
+              }
+              setGitLeaving(false);
+              setGitEntered(false);
+              setGitOpen(true);
+            }}
+          />
         </div>
         <div className="topbar-status">
           {running.length > 0 && (
@@ -185,8 +215,21 @@ export default function App() {
         </div>
       </header>
 
-      <div className={cx("app-main", gitOpen && "is-git")}>
-        {gitOpen && <GitWorkspace onClose={() => setGitOpen(false)} />}
+      <div className={cx("app-main", gitOpen && gitEntered && "is-git", (gitLeaving || (gitOpen && !gitEntered)) && "is-git-slide")}>
+        {(gitOpen || gitLeaving) && (
+          <GitWorkspace
+            leaving={gitLeaving}
+            onClose={() => {
+              setGitOpen(false);
+              setGitEntered(false);
+              setGitLeaving(true);
+            }}
+            onSlideEnd={() => {
+              if (gitLeaving) setGitLeaving(false);
+              else setGitEntered(true);
+            }}
+          />
+        )}
         {!ready ? null : panes.length === 0 ? (
           <div className="empty-app">
             <Surface variant="glass" className="empty-card">

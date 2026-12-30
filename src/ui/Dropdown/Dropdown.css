@@ -7,7 +7,7 @@
 }
 .ui-dropdown__menu {
   position: fixed;
-  z-index: 200;
+  z-index: 320;
   min-width: 150px;
   max-height: min(360px, calc(100vh - 16px));
   overflow-y: auto;

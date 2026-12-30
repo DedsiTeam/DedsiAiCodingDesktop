@@ -94,8 +94,8 @@ export const backend = {
   gitPush: (project: string, cwd: string) => invoke<GitRepoStatus>("git_push", { project, cwd }),
   gitDiscard: (project: string, cwd: string, paths: string[], staged: boolean) =>
     invoke<GitRepoStatus>("git_discard", { project, cwd, paths, staged }),
-  gitCreateBranch: (project: string, cwd: string, branch: string) =>
-    invoke<GitRepoStatus>("git_create_branch", { project, cwd, branch }),
+  gitCreateBranch: (project: string, cwd: string, branch: string, base: string) =>
+    invoke<GitRepoStatus>("git_create_branch", { project, cwd, branch, base }),
   gitFetch: (project: string, cwd: string) => invoke<GitRepoStatus>("git_fetch", { project, cwd }),
   gitHistory: (project: string, cwd: string) => invoke<GitCommit[]>("git_history", { project, cwd }),
   gitCommitDiff: (project: string, cwd: string, hash: string) => invoke<string>("git_commit_diff", { project, cwd, hash }),
