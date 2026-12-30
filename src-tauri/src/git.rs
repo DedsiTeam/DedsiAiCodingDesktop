@@ -481,6 +481,29 @@ pub async fn create_branch(allowed: &[String], project: &str, cwd: &str, branch:
     refreshed(allowed, project, cwd).await
 }
 
+pub async fn delete_branch(allowed: &[String], project: &str, cwd: &str, branch: &str) -> Result<RepoStatus, String> {
+    ensure_cwd(allowed, project, cwd).await?;
+    let branch = branch.trim();
+    if branch.is_empty() || branch.starts_with('-') {
+        return Err("分支名无效".into());
+    }
+    git(cwd, &["check-ref-format", &format!("refs/heads/{branch}")], LOCAL_TIMEOUT)
+        .await
+        .map_err(|_| "分支名无效".to_string())?;
+    let status = read_status(project, cwd).await?;
+    if !status.branches.iter().any(|name| name == branch) {
+        return Err("分支不存在".into());
+    }
+    if !status.detached && status.branch == branch {
+        return Err("不能删除当前分支".into());
+    }
+    if branch_taken(cwd, branch).await? {
+        return Err(format!("分支 {branch} 已在另一个工作目录检出"));
+    }
+    git(cwd, &["branch", "-d", "--", branch], LOCAL_TIMEOUT).await?;
+    refreshed(allowed, project, cwd).await
+}
+
 pub async fn fetch(allowed: &[String], project: &str, cwd: &str) -> Result<RepoStatus, String> {
     ensure_cwd(allowed, project, cwd).await?;
     git(cwd, &["fetch"], NETWORK_TIMEOUT).await?;
@@ -645,8 +668,14 @@ mod tests {
         assert_eq!(discarded.dirty, 0);
         assert_eq!(std::fs::read_to_string(dir.join("readme.txt")).unwrap().replace("\r\n", "\n"), "hello\n");
         assert!(!dir.join("extra.txt").exists());
-        let created = create_branch(&allowed, &path, &path, "topic").await.unwrap();
+        let created = create_branch(&allowed, &path, &path, "topic", None).await.unwrap();
         assert_eq!(created.branch, "topic");
+        let current = delete_branch(&allowed, &path, &path, "topic").await.unwrap_err();
+        assert!(current.contains("当前分支"));
+        checkout(&allowed, &path, &path, "main").await.unwrap();
+        let deleted = delete_branch(&allowed, &path, &path, "topic").await.unwrap();
+        assert_eq!(deleted.branch, "main");
+        assert!(!deleted.branches.iter().any(|name| name == "topic"));
         let commits = history(&allowed, &path, &path).await.unwrap();
         assert_eq!(commits[0].subject, "init");
         let listed = files(&allowed, &path, &path).await.unwrap();

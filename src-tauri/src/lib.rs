@@ -105,6 +105,12 @@ async fn git_create_branch(state: State<'_, AppState>, project: String, cwd: Str
 }
 
 #[tauri::command]
+async fn git_delete_branch(state: State<'_, AppState>, project: String, cwd: String, branch: String) -> CmdResult<git::RepoStatus> {
+    let allowed = saved_project_paths(&state)?;
+    git::delete_branch(&allowed, &project, &cwd, &branch).await
+}
+
+#[tauri::command]
 async fn git_fetch(state: State<'_, AppState>, project: String, cwd: String) -> CmdResult<git::RepoStatus> {
     let allowed = saved_project_paths(&state)?;
     git::fetch(&allowed, &project, &cwd).await
@@ -541,6 +547,7 @@ pub fn run() {
             git_push,
             git_discard,
             git_create_branch,
+            git_delete_branch,
             git_fetch,
             git_history,
             git_commit_diff,

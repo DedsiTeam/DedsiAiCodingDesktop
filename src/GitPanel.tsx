@@ -11,6 +11,7 @@ import {
   FolderOpen,
   GitBranch,
   GitBranchPlus,
+  Trash2,
   Minus,
   PanelLeftClose,
   PanelLeftOpen,
@@ -87,6 +88,15 @@ function fileMark(file: GitFile, staged: boolean) {
   return MARKS[code] ?? code;
 }
 
+type GitRemote = "fetch" | "pull" | "push" | "sync";
+
+const REMOTE_BUSY: Record<GitRemote, string> = {
+  fetch: "获取中",
+  pull: "拉取中",
+  push: "推送中",
+  sync: "同步中",
+};
+
 function syncLabel(status: GitRepoStatus) {
   if (!status.upstream) return "无上游";
   const parts = [];
@@ -155,8 +165,13 @@ export function GitWorkspace({
   const [branchName, setBranchName] = useState("");
   const [branchBase, setBranchBase] = useState("");
   const [creatingBranch, setCreatingBranch] = useState(false);
+  const [deletingBranch, setDeletingBranch] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [sideCollapsed, setSideCollapsed] = useState(false);
   const [branchError, setBranchError] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [remote, setRemote] = useState<GitRemote | null>(null);
   const [discard, setDiscard] = useState<{ paths: string[]; staged: boolean; label: string } | null>(null);
 
   const target = targets.find((item) => repoKey(item.project.path, item.cwd) === selected) ?? targets[0] ?? null;
@@ -205,11 +220,16 @@ export function GitWorkspace({
     setBranchName("");
     setBranchBase("");
     setBranchError(null);
+    setDeletingBranch(false);
+    setDeleteTarget("");
+    setConfirmDelete(false);
+    setDeleteError(null);
   }, [key]);
 
-  const run = async (action: () => Promise<GitRepoStatus>) => {
+  const run = async (action: () => Promise<GitRepoStatus>, nextRemote?: GitRemote) => {
     if (!target) return;
     setBusy(true);
+    setRemote(nextRemote ?? null);
     setError(null);
     try {
       const next = await action();
@@ -224,6 +244,7 @@ export function GitWorkspace({
         /* Keep the Git error. Status refresh is only to show a pull that already finished. */
       }
     } finally {
+      setRemote(null);
       setBusy(false);
     }
   };
@@ -241,6 +262,25 @@ export function GitWorkspace({
       await loadSide();
     } catch (reason) {
       setBranchError(String(reason));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitDelete = async () => {
+    if (!target || busy || !deleteTarget) return;
+    setBusy(true);
+    setDeleteError(null);
+    try {
+      const next = await backend.gitDeleteBranch(target.project.path, target.cwd, deleteTarget);
+      setStatuses((prev) => ({ ...prev, [repoKey(next.project, next.cwd)]: next }));
+      setDeleteTarget("");
+      setConfirmDelete(false);
+      setDeletingBranch(false);
+      await loadSide();
+    } catch (reason) {
+      setConfirmDelete(false);
+      setDeleteError(String(reason));
     } finally {
       setBusy(false);
     }
@@ -317,7 +357,14 @@ export function GitWorkspace({
               <strong>{target ? target.project.name : "Git 管理"}</strong>
             </div>
           </div>
-          {status?.ok && <span className="git-toolbar-sync">{syncLabel(status)}</span>}
+          {remote ? (
+            <span className="git-toolbar-sync is-busy" role="status">
+              <RefreshCw size={14} className="spinning" />
+              {REMOTE_BUSY[remote]}
+            </span>
+          ) : status?.ok ? (
+            <span className="git-toolbar-sync">{syncLabel(status)}</span>
+          ) : null}
           {status?.ok && target && (
             <div className="git-toolbar-actions">
               <Select
@@ -340,22 +387,54 @@ export function GitWorkspace({
                 icon={<GitBranchPlus size={16} />}
                 onClick={() => {
                   setBranchError(null);
+                  setDeletingBranch(false);
                   setBranchBase(status.branches.includes(status.branch) ? status.branch : (status.branches[0] ?? ""));
                   setCreatingBranch(true);
                 }}
               />
-              <IconButton label="获取" disabled={locked} icon={<CloudDownload size={16} />} onClick={() => void run(() => backend.gitFetch(target.project.path, target.cwd))} />
-              <IconButton label="拉取" disabled={locked} icon={<ArrowDownToLine size={16} />} onClick={() => void run(() => backend.gitPull(target.project.path, target.cwd))} />
-              <IconButton label="推送" disabled={locked} icon={<ArrowUpFromLine size={16} />} onClick={() => void run(() => backend.gitPush(target.project.path, target.cwd))} />
               <IconButton
-                label="同步"
+                label="删除分支"
                 disabled={locked}
-                icon={<RefreshCw size={16} />}
+                icon={<Trash2 size={16} />}
+                onClick={() => {
+                  setDeleteError(null);
+                  setCreatingBranch(false);
+                  setDeleteTarget("");
+                  setConfirmDelete(false);
+                  setDeletingBranch(true);
+                }}
+              />
+              <IconButton
+                label={remote === "fetch" ? REMOTE_BUSY.fetch : "获取"}
+                disabled={locked}
+                aria-busy={remote === "fetch"}
+                icon={remote === "fetch" ? <RefreshCw size={16} className="spinning" /> : <CloudDownload size={16} />}
+                onClick={() => void run(() => backend.gitFetch(target.project.path, target.cwd), "fetch")}
+              />
+              <IconButton
+                label={remote === "pull" ? REMOTE_BUSY.pull : "拉取"}
+                disabled={locked}
+                aria-busy={remote === "pull"}
+                icon={remote === "pull" ? <RefreshCw size={16} className="spinning" /> : <ArrowDownToLine size={16} />}
+                onClick={() => void run(() => backend.gitPull(target.project.path, target.cwd), "pull")}
+              />
+              <IconButton
+                label={remote === "push" ? REMOTE_BUSY.push : "推送"}
+                disabled={locked}
+                aria-busy={remote === "push"}
+                icon={remote === "push" ? <RefreshCw size={16} className="spinning" /> : <ArrowUpFromLine size={16} />}
+                onClick={() => void run(() => backend.gitPush(target.project.path, target.cwd), "push")}
+              />
+              <IconButton
+                label={remote === "sync" ? REMOTE_BUSY.sync : "同步"}
+                disabled={locked}
+                aria-busy={remote === "sync"}
+                icon={<RefreshCw size={16} className={remote === "sync" ? "spinning" : undefined} />}
                 onClick={() =>
                   void run(async () => {
                     await backend.gitPull(target.project.path, target.cwd);
                     return backend.gitPush(target.project.path, target.cwd);
-                  })
+                  }, "sync")
                 }
               />
             </div>
@@ -558,6 +637,74 @@ export function GitWorkspace({
           {branchError && <p className="git-branch-error">{branchError}</p>}
         </div>
       </Dialog>
+      <Dialog
+        open={deletingBranch}
+        title="删除分支"
+        onClose={() => {
+          if (busy) return;
+          setDeletingBranch(false);
+          setDeleteTarget("");
+          setConfirmDelete(false);
+          setDeleteError(null);
+        }}
+        footer={
+          <>
+            <Button
+              disabled={busy}
+              onClick={() => {
+                setDeletingBranch(false);
+                setDeleteTarget("");
+                setConfirmDelete(false);
+                setDeleteError(null);
+              }}
+            >
+              取消
+            </Button>
+            <Button variant="primary" disabled={busy || !deleteTarget} onClick={() => setConfirmDelete(true)}>
+              删除
+            </Button>
+          </>
+        }
+      >
+        <div className="git-branch-form">
+          <p className="git-branch-hint">只删除本地分支。未合并的分支不会被删除。</p>
+          <div className="git-branch-field">
+            <span>要删除的分支</span>
+            <div className="git-branch-list" role="listbox" aria-label="要删除的分支">
+              {(status?.branches ?? []).map((branch) => {
+                const current = !status?.detached && branch === status?.branch;
+                return (
+                  <button
+                    key={branch}
+                    type="button"
+                    role="option"
+                    aria-selected={branch === deleteTarget}
+                    disabled={busy || current}
+                    className={branch === deleteTarget ? "git-branch-option is-active" : "git-branch-option"}
+                    onClick={() => setDeleteTarget(branch)}
+                  >
+                    <GitBranch size={14} />
+                    <span>{branch}</span>
+                    {current && <em>当前</em>}
+                    {branch === deleteTarget && <Check size={14} />}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="git-branch-hint">当前分支不能删除。请先切换到其他分支。</p>
+          </div>
+          {deleteError && <p className="git-branch-error">{deleteError}</p>}
+        </div>
+      </Dialog>
+      <ConfirmDialog
+        open={confirmDelete}
+        title="删除分支"
+        confirmLabel="删除"
+        onCancel={() => setConfirmDelete(false)}
+        onConfirm={() => void submitDelete()}
+      >
+        删除本地分支 {deleteTarget}？只会删除已经合并进当前历史的分支。
+      </ConfirmDialog>
       <ConfirmDialog
         open={discard != null}
         title="丢弃改动"

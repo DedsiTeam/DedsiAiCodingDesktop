@@ -1562,6 +1562,22 @@ body:has(.hidden-panes) .ui-toast {
   white-space: nowrap;
   pointer-events: none;
 }
+.git-toolbar-sync.is-busy {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--theme);
+  border-radius: 999px;
+  background: #fff4eb;
+  color: var(--g700);
+  font-size: 13px;
+  font-weight: 650;
+}
+.git-toolbar-actions .ui-icon-btn[aria-busy="true"] {
+  color: var(--theme);
+  background: #fff4eb;
+}
 .git-toolbar-actions {
   flex-wrap: wrap;
   justify-content: flex-end;
