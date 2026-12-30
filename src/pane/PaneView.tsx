@@ -17,10 +17,14 @@ const TerminalDock = lazy(() => import("../terminal/TerminalDock"));
 export function PaneView({
   pane,
   dragging,
+  selected,
+  onActivate,
   onDragStart,
 }: {
   pane: Pane;
   dragging: boolean;
+  selected: boolean;
+  onActivate: () => void;
   onDragStart: (e: ReactPointerEvent<HTMLElement>) => void;
 }) {
   const session = useStore((s) => (pane.sessionId ? s.sessions[pane.sessionId] : undefined));
@@ -41,10 +45,12 @@ export function PaneView({
     <Surface
       variant="glass"
       role="region"
-      className={cx("pane", dragging && "dragging")}
+      className={cx("pane", dragging && "dragging", selected && "is-selected")}
       aria-label={bound ? `${AGENTS[pane.agent!].name} · ${projectName(pane.projectPath!)}` : "新面板"}
       data-pane={pane.id}
       data-session={pane.sessionId ?? undefined}
+      onPointerDownCapture={onActivate}
+      onFocusCapture={onActivate}
     >
       <header
         className="pane-header"

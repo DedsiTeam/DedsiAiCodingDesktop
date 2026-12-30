@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "DedsiAiDesktop",
-  "version": "0.1.0",
-  "identifier": "com.dedsi.ai.desktop",
+  "productName": "DedsiAiCodingDesktop",
+  "version": "0.0.1",
+  "identifier": "com.dedsi.ai.coding.desktop",
   "build": {
     "beforeDevCommand": "bun run dev",
     "devUrl": "http://localhost:1420",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "DedsiAiDesktop",
+        "title": "DedsiAiCodingDesktop",
         "width": 1600,
         "height": 960,
         "minWidth": 1200,

@@ -210,7 +210,7 @@ impl Terminals {
         cmd.cwd(dir);
         cmd.env("TERM", "xterm-256color");
         cmd.env("COLORTERM", "truecolor");
-        cmd.env("TERM_PROGRAM", "DedsiAiDesktop");
+        cmd.env("TERM_PROGRAM", "DedsiAiCodingDesktop");
         #[cfg(all(unix, test))]
         {
             cmd.env("HISTFILE", "/dev/null");

@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { ArrowUpCircle, Cable, RefreshCw, Settings, SquareTerminal } from "lucide-react";
+import { ArrowUpCircle, Cable, RefreshCw, SquareTerminal } from "lucide-react";
+import { RailIcon } from "./components/RailIcon";
 import { McpPanel } from "./McpPanel";
 import { AGENT_LIST } from "./agents";
 import { backend } from "./backend";
@@ -68,7 +69,7 @@ export function SettingsPanel() {
     <>
       <IconButton
         label="设置"
-        icon={<Settings size={17} />}
+        icon={<RailIcon name="settings" />}
         aria-haspopup="dialog"
         onClick={() => {
           setPage("cli");

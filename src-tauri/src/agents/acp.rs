@@ -272,7 +272,7 @@ impl Inner {
                 json!({
                     "protocolVersion": 1,
                     "clientCapabilities": self.vendor.capabilities(),
-                    "clientInfo": {"name": "DedsiAiDesktop", "version": env!("CARGO_PKG_VERSION")}
+                    "clientInfo": {"name": "DedsiAiCodingDesktop", "version": env!("CARGO_PKG_VERSION")}
                 }),
             ),
         )

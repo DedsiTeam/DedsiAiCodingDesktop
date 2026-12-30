@@ -85,7 +85,13 @@ export const ChatItemView = memo(function ChatItemView({ item, sessionId }: { it
               ))}
             </div>
           )}
-          {item.text && <div className="bubble">{item.text}</div>}
+          {item.text && (
+            <div className="bubble">
+              <Markdown basePath={projectPath} onLink={openLink}>
+                {item.text}
+              </Markdown>
+            </div>
+          )}
         </div>
       );
     case "generatedImage":

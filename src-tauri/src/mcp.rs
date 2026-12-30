@@ -619,7 +619,7 @@ async fn probe_http(server: &McpServer, url: &str) -> McpStatus {
             "params": {
                 "protocolVersion": "2025-06-18",
                 "capabilities": {},
-                "clientInfo": { "name": "DedsiAiDesktop", "version": env!("CARGO_PKG_VERSION") }
+                "clientInfo": { "name": "DedsiAiCodingDesktop", "version": env!("CARGO_PKG_VERSION") }
             }
         }));
     for header in &server.headers {

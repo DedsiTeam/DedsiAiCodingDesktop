@@ -15,7 +15,12 @@ const reveal = (id: string) => {
 export function HiddenPanes() {
   const panes = useStore((s) => s.panes);
   const sessions = useStore((s) => s.sessions);
-  const hidden = panes.filter((p) => p.hidden);
+  const hiddenPanes = panes.filter((p) => p.hidden);
+  const isRunning = (pane: (typeof hiddenPanes)[number]) => {
+    const session = pane.sessionId ? sessions[pane.sessionId] : undefined;
+    return session?.status === "running";
+  };
+  const hidden = [...hiddenPanes.filter(isRunning), ...hiddenPanes.filter((pane) => !isRunning(pane))];
   if (!hidden.length) return null;
 
   return (

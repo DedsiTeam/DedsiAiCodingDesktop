@@ -15,6 +15,8 @@ export interface HoverCardProps {
   label: string;
   width?: number;
   placement?: "bottom" | "right";
+  /** Vertical shift as a fraction of the panel height. Negative moves the panel up. */
+  offsetY?: number;
   onOpenChange?: (open: boolean) => void;
   className?: string;
 }
@@ -23,7 +25,7 @@ const GAP = 8;
 const EDGE = 8;
 
 /** A panel that opens on hover and can be pinned open by clicking the trigger. */
-export function HoverCard({ trigger, children, label, width = 360, placement = "bottom", onOpenChange, className }: HoverCardProps) {
+export function HoverCard({ trigger, children, label, width = 360, placement = "bottom", offsetY = 0, onOpenChange, className }: HoverCardProps) {
   const [open, setOpen] = useState(false);
   const [pinned, setPinned] = useState(false);
   const [pos, setPos] = useState<{ left: number; top: number; maxWidth?: number } | null>(null);
@@ -31,6 +33,8 @@ export function HoverCard({ trigger, children, label, width = 360, placement = "
   const panelRef = useRef<HTMLDivElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const id = useId();
+  const onOpenChangeRef = useRef(onOpenChange);
+  onOpenChangeRef.current = onOpenChange;
 
   const close = useCallback(() => {
     clearTimeout(timer.current);
@@ -41,8 +45,8 @@ export function HoverCard({ trigger, children, label, width = 360, placement = "
 
   useEffect(() => () => clearTimeout(timer.current), []);
   useEffect(() => {
-    onOpenChange?.(open);
-  }, [open, onOpenChange]);
+    onOpenChangeRef.current?.(open);
+  }, [open]);
 
   const enter = () => {
     clearTimeout(timer.current);
@@ -64,7 +68,8 @@ export function HoverCard({ trigger, children, label, width = 360, placement = "
         const left = Math.max(EDGE, t.right + GAP);
         const maxWidth = Math.max(0, window.innerWidth - left - EDGE);
         const height = Math.min(p.height, window.innerHeight - EDGE * 2);
-        const top = Math.max(EDGE, Math.min(t.top, window.innerHeight - height - EDGE));
+        const shifted = t.top + height * offsetY;
+        const top = Math.max(EDGE, Math.min(shifted, window.innerHeight - height - EDGE));
         setPos((prev) => (prev && prev.left === left && prev.top === top && prev.maxWidth === maxWidth ? prev : { left, top, maxWidth }));
         return;
       }
@@ -74,15 +79,23 @@ export function HoverCard({ trigger, children, label, width = 360, placement = "
     place();
     window.addEventListener("resize", place);
     return () => window.removeEventListener("resize", place);
-  }, [open, width, placement, pos?.maxWidth]);
+  }, [open, width, placement, offsetY, pos?.maxWidth]);
 
   useEffect(() => {
     if (!open) return;
     const onDown = (e: PointerEvent) => {
       const n = e.target as Node;
+      const el = e.target as Element | null;
+      if (el?.closest?.('[role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"]')) return;
       if (!rootRef.current?.contains(n) && !panelRef.current?.contains(n)) close();
     };
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (document.querySelector('[role="menu"], [role="listbox"]')) return;
+      const dialogs = document.querySelectorAll('[role="dialog"], [role="alertdialog"]');
+      if ([...dialogs].some((dialog) => dialog !== panelRef.current)) return;
+      close();
+    };
     window.addEventListener("pointerdown", onDown);
     window.addEventListener("keydown", onKey);
     return () => {

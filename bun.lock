@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "dedsi-ai-desktop",
+      "name": "dedsi-ai-coding-desktop",
       "dependencies": {
         "@tauri-apps/api": "^2.13.0",
         "@tauri-apps/plugin-dialog": "^2.9.0",

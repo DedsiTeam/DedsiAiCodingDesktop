@@ -1,5 +1,5 @@
 #!/bin/bash
-# 打包 DedsiAiDesktop 的 macOS 安装包。
+# 打包 DedsiAiCodingDesktop 的 macOS 安装包。
 # 安装依赖并执行 Tauri 正式构建，把 dmg 安装包输出到 release 目录。
 #
 # 用法：

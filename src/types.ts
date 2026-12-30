@@ -5,7 +5,6 @@ export type SessionStatus = "idle" | "running" | "waiting" | "done";
 export interface Agent {
   id: AgentId;
   name: string;
-  mark: string;
 }
 
 export interface Project {
@@ -176,7 +175,7 @@ export interface Quota {
   error: string | null;
 }
 
-export type LayoutMode = "row" | "two" | "one";
+export type LayoutMode = "one" | "two" | "three" | "four" | "grid";
 
 export interface Pane {
   id: string;

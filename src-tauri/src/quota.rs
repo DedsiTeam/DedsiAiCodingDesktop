@@ -239,7 +239,7 @@ async fn agy_tier(exe: &Path, status: &str) -> Result<Option<String>> {
     let h = helper(exe, &["acp"])?;
     h.0.request(
         "initialize",
-        json!({"protocolVersion": 1, "clientCapabilities": {}, "clientInfo": {"name": "DedsiAiDesktop", "version": env!("CARGO_PKG_VERSION")}}),
+        json!({"protocolVersion": 1, "clientCapabilities": {}, "clientInfo": {"name": "DedsiAiCodingDesktop", "version": env!("CARGO_PKG_VERSION")}}),
     )
     .await?;
     let res = tokio::time::timeout(Duration::from_secs(15), h.0.request("authenticate", json!({"methodId": method})))
@@ -316,7 +316,7 @@ async fn codex_quota(exe: &Path, q: &mut Quota) -> Result<()> {
     let h = helper(exe, &["app-server"])?;
     h.0.request(
         "initialize",
-        json!({"clientInfo": {"name": "DedsiAiDesktop", "version": env!("CARGO_PKG_VERSION")}}),
+        json!({"clientInfo": {"name": "DedsiAiCodingDesktop", "version": env!("CARGO_PKG_VERSION")}}),
     )
     .await?;
     h.0.notify("initialized", json!({}))?;

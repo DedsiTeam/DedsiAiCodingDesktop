@@ -1,7 +1,7 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-title DedsiAiDesktop build
+title DedsiAiCodingDesktop build
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0build-exe.ps1"
 set "code=%ERRORLEVEL%"
 echo.

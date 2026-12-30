@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Expand } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ChevronRight, ChevronsDownUp, ChevronsUpDown, Expand } from "lucide-react";
 import { Button, IconButton } from "../Button/Button";
 import { CopyButton } from "../CopyButton/CopyButton";
 import { Dialog } from "../Dialog/Dialog";
@@ -13,6 +13,7 @@ import "./DiffView.css";
 export interface DiffViewProps {
   text: string;
   basePath?: string | null;
+  collapsible?: boolean;
 }
 
 function openDiffPath(path: string, basePath?: string | null) {
@@ -35,38 +36,116 @@ function Line({ row, numbered }: { row: DiffRow; numbered: boolean }) {
   );
 }
 
-function DiffBody({ diff, basePath }: { diff: ParsedDiff; basePath?: string | null }) {
+function fileKey(file: ParsedDiff["files"][number], index: number) {
+  return `${file.path ?? "diff"}-${index}`;
+}
+
+function DiffFileBlock({
+  file,
+  diff,
+  basePath,
+  collapsible,
+  open,
+  onToggle,
+}: {
+  file: ParsedDiff["files"][number];
+  diff: ParsedDiff;
+  basePath?: string | null;
+  collapsible: boolean;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  const showBody = !collapsible || open;
+  return (
+    <section className={cx("ui-diff__file", collapsible && !open && "is-collapsed")}>
+      {file.path && (
+        <header className="ui-diff__path" title={file.path}>
+          {collapsible && (
+            <button
+              type="button"
+              className="ui-diff__fold"
+              aria-expanded={open}
+              aria-label={open ? `折叠 ${file.path}` : `展开 ${file.path}`}
+              onClick={onToggle}
+            >
+              <ChevronRight size={14} />
+            </button>
+          )}
+          <button type="button" className="path-link" onClick={() => openDiffPath(file.path!, basePath)}>
+            {file.path}
+          </button>
+          {(collapsible || diff.files.length > 1) && (
+            <em>
+              +{file.added} −{file.removed}
+            </em>
+          )}
+        </header>
+      )}
+      {showBody && (
+        <div className={cx("ui-diff__body", diff.numbered && "is-numbered")}>
+          {file.rows.map((row, rowIndex) => (
+            <Line key={rowIndex} row={row} numbered={diff.numbered} />
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function DiffBody({
+  diff,
+  basePath,
+  collapsible = false,
+  expanded,
+  onToggle,
+}: {
+  diff: ParsedDiff;
+  basePath?: string | null;
+  collapsible?: boolean;
+  expanded: Record<string, boolean>;
+  onToggle: (key: string) => void;
+}) {
   return (
     <>
-      {diff.files.map((file, index) => (
-        <section key={`${file.path ?? "diff"}-${index}`} className="ui-diff__file">
-          {file.path && (
-            <header className="ui-diff__path" title={file.path}>
-              <button type="button" className="path-link" onClick={() => openDiffPath(file.path!, basePath)}>
-                {file.path}
-              </button>
-              {diff.files.length > 1 && (
-                <em>
-                  +{file.added} −{file.removed}
-                </em>
-              )}
-            </header>
-          )}
-          <div className={cx("ui-diff__body", diff.numbered && "is-numbered")}>
-            {file.rows.map((row, rowIndex) => (
-              <Line key={rowIndex} row={row} numbered={diff.numbered} />
-            ))}
-          </div>
-        </section>
-      ))}
+      {diff.files.map((file, index) => {
+        const key = fileKey(file, index);
+        return (
+          <DiffFileBlock
+            key={key}
+            file={file}
+            diff={diff}
+            basePath={basePath}
+            collapsible={collapsible}
+            open={!collapsible || !!expanded[key]}
+            onToggle={() => onToggle(key)}
+          />
+        );
+      })}
     </>
   );
 }
 
-export function DiffView({ text, basePath }: DiffViewProps) {
+export function DiffView({ text, basePath, collapsible = false }: DiffViewProps) {
   const diff = parseDiff(text);
   const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    setExpanded({});
+  }, [text]);
   if (!diff) return null;
+  const toggleFile = (key: string) => {
+    setExpanded((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+  const collapseAll = () => setExpanded({});
+  const expandAll = () => {
+    setExpanded(Object.fromEntries(diff.files.map((file, index) => [fileKey(file, index), true])));
+  };
+  const foldActions = collapsible ? (
+    <>
+      <IconButton label="全部折叠" size="sm" icon={<ChevronsDownUp size={13} />} onClick={collapseAll} />
+      <IconButton label="全部展开" size="sm" icon={<ChevronsUpDown size={13} />} onClick={expandAll} />
+    </>
+  ) : null;
   return (
     <>
       <div className="ui-diff">
@@ -76,11 +155,12 @@ export function DiffView({ text, basePath }: DiffViewProps) {
             <span className="ui-diff__stat-del">−{diff.removed}</span>
           </span>
           <span className="ui-diff__actions">
+            {foldActions}
             <CopyButton label="复制差异" text={text} />
             <IconButton label="放大查看" size="sm" icon={<Expand size={13} />} onClick={() => setOpen(true)} />
           </span>
         </div>
-        <DiffBody diff={diff} basePath={basePath} />
+        <DiffBody diff={diff} basePath={basePath} collapsible={collapsible} expanded={expanded} onToggle={toggleFile} />
       </div>
       <Dialog
         open={open}
@@ -100,10 +180,13 @@ export function DiffView({ text, basePath }: DiffViewProps) {
               <span className="ui-diff__stat-add">+{diff.added}</span>{" "}
               <span className="ui-diff__stat-del">−{diff.removed}</span>
             </span>
-            <CopyButton label="复制差异" text={text} />
+            <span className="ui-diff__actions">
+              {foldActions}
+              <CopyButton label="复制差异" text={text} />
+            </span>
           </div>
           <div className="ui-diff__scroll">
-            <DiffBody diff={diff} basePath={basePath} />
+            <DiffBody diff={diff} basePath={basePath} collapsible={collapsible} expanded={expanded} onToggle={toggleFile} />
           </div>
         </div>
       </Dialog>

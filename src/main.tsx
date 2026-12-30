@@ -8,8 +8,8 @@ import { useStore } from "./store";
 import "./styles.css";
 
 if (import.meta.env.DEV) {
-  document.title = "DedsiAiDesktop Dev";
-  void getCurrentWindow().setTitle("DedsiAiDesktop Dev").catch(() => {});
+  document.title = "DedsiAiCodingDesktop Dev";
+  void getCurrentWindow().setTitle("DedsiAiCodingDesktop Dev").catch(() => {});
 }
 
 document.addEventListener("contextmenu", (event) => event.preventDefault(), true);

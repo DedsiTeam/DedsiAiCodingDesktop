@@ -1,6 +1,7 @@
 mod agents;
 mod cli;
 mod files;
+mod git;
 mod images;
 #[cfg(target_os = "macos")]
 mod macos;
@@ -34,6 +35,104 @@ impl AppState {
 }
 
 type CmdResult<T> = Result<T, String>;
+
+fn saved_project_paths(state: &AppState) -> CmdResult<Vec<String>> {
+    state
+        .storage
+        .projects()
+        .map(|projects| projects.into_iter().map(|project| project.path).collect())
+        .map_err(err)
+}
+
+#[tauri::command]
+async fn git_overview(state: State<'_, AppState>, repos: Vec<git::RepoRef>) -> CmdResult<Vec<git::RepoStatus>> {
+    let allowed = saved_project_paths(&state)?;
+    Ok(git::overview(&allowed, repos).await)
+}
+
+#[tauri::command]
+async fn git_diff(state: State<'_, AppState>, project: String, cwd: String, path: String, staged: bool) -> CmdResult<String> {
+    let allowed = saved_project_paths(&state)?;
+    git::diff(&allowed, &project, &cwd, &path, staged).await
+}
+
+#[tauri::command]
+async fn git_stage(state: State<'_, AppState>, project: String, cwd: String, paths: Vec<String>) -> CmdResult<git::RepoStatus> {
+    let allowed = saved_project_paths(&state)?;
+    git::stage(&allowed, &project, &cwd, paths).await
+}
+
+#[tauri::command]
+async fn git_unstage(state: State<'_, AppState>, project: String, cwd: String, paths: Vec<String>) -> CmdResult<git::RepoStatus> {
+    let allowed = saved_project_paths(&state)?;
+    git::unstage(&allowed, &project, &cwd, paths).await
+}
+
+#[tauri::command]
+async fn git_commit(state: State<'_, AppState>, project: String, cwd: String, message: String) -> CmdResult<git::RepoStatus> {
+    let allowed = saved_project_paths(&state)?;
+    git::commit(&allowed, &project, &cwd, &message).await
+}
+
+#[tauri::command]
+async fn git_checkout(state: State<'_, AppState>, project: String, cwd: String, branch: String) -> CmdResult<git::RepoStatus> {
+    let allowed = saved_project_paths(&state)?;
+    git::checkout(&allowed, &project, &cwd, &branch).await
+}
+
+#[tauri::command]
+async fn git_pull(state: State<'_, AppState>, project: String, cwd: String) -> CmdResult<git::RepoStatus> {
+    let allowed = saved_project_paths(&state)?;
+    git::pull(&allowed, &project, &cwd).await
+}
+
+#[tauri::command]
+async fn git_push(state: State<'_, AppState>, project: String, cwd: String) -> CmdResult<git::RepoStatus> {
+    let allowed = saved_project_paths(&state)?;
+    git::push(&allowed, &project, &cwd).await
+}
+
+#[tauri::command]
+async fn git_discard(state: State<'_, AppState>, project: String, cwd: String, paths: Vec<String>, staged: bool) -> CmdResult<git::RepoStatus> {
+    let allowed = saved_project_paths(&state)?;
+    git::discard(&allowed, &project, &cwd, paths, staged).await
+}
+
+#[tauri::command]
+async fn git_create_branch(state: State<'_, AppState>, project: String, cwd: String, branch: String) -> CmdResult<git::RepoStatus> {
+    let allowed = saved_project_paths(&state)?;
+    git::create_branch(&allowed, &project, &cwd, &branch).await
+}
+
+#[tauri::command]
+async fn git_fetch(state: State<'_, AppState>, project: String, cwd: String) -> CmdResult<git::RepoStatus> {
+    let allowed = saved_project_paths(&state)?;
+    git::fetch(&allowed, &project, &cwd).await
+}
+
+#[tauri::command]
+async fn git_history(state: State<'_, AppState>, project: String, cwd: String) -> CmdResult<Vec<git::GitCommit>> {
+    let allowed = saved_project_paths(&state)?;
+    git::history(&allowed, &project, &cwd).await
+}
+
+#[tauri::command]
+async fn git_commit_diff(state: State<'_, AppState>, project: String, cwd: String, hash: String) -> CmdResult<String> {
+    let allowed = saved_project_paths(&state)?;
+    git::commit_diff(&allowed, &project, &cwd, &hash).await
+}
+
+#[tauri::command]
+async fn git_files(state: State<'_, AppState>, project: String, cwd: String) -> CmdResult<Vec<String>> {
+    let allowed = saved_project_paths(&state)?;
+    git::files(&allowed, &project, &cwd).await
+}
+
+#[tauri::command]
+async fn git_read_file(state: State<'_, AppState>, project: String, cwd: String, path: String) -> CmdResult<String> {
+    let allowed = saved_project_paths(&state)?;
+    git::read_file(&allowed, &project, &cwd, &path).await
+}
 
 fn err(e: anyhow::Error) -> String {
     e.to_string()
@@ -334,7 +433,7 @@ fn disable_webview_menu(_app: &tauri::App) {}
 fn register_toast_identity(app: &tauri::App) {
     use std::os::windows::ffi::OsStrExt;
     let id = app.config().identifier.clone();
-    let name = app.config().product_name.clone().unwrap_or_else(|| "DedsiAiDesktop".into());
+    let name = app.config().product_name.clone().unwrap_or_else(|| "DedsiAiCodingDesktop".into());
     let wide: Vec<u16> = std::ffi::OsStr::new(&id).encode_wide().chain(std::iter::once(0)).collect();
     unsafe {
         let _ = SetCurrentProcessExplicitAppUserModelID(wide.as_ptr());
@@ -432,6 +531,21 @@ pub fn run() {
             worktree::worktree_info,
             worktree::check_worktree,
             worktree::create_worktree,
+            git_overview,
+            git_diff,
+            git_stage,
+            git_unstage,
+            git_commit,
+            git_checkout,
+            git_pull,
+            git_push,
+            git_discard,
+            git_create_branch,
+            git_fetch,
+            git_history,
+            git_commit_diff,
+            git_files,
+            git_read_file,
             add_project,
             remove_project,
             list_project_files,
@@ -462,7 +576,7 @@ pub fn run() {
             reveal_main
         ])
         .build(tauri::generate_context!())
-        .expect("failed to build DedsiAiDesktop")
+        .expect("failed to build DedsiAiCodingDesktop")
         .run(|app, event| {
             match event {
                 RunEvent::WindowEvent { label, event: tauri::WindowEvent::CloseRequested { api, .. }, .. } => {

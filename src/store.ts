@@ -99,6 +99,9 @@ const samePath = (a: string, b: string) =>
 
 export const paneCwd = (pane: Pane) => pane.worktreePath || pane.projectPath || "";
 
+const normalizeLayout = (value: unknown): LayoutMode =>
+  value === "one" || value === "two" || value === "three" || value === "four" || value === "grid" ? value : "two";
+
 export function sessionsFor(sessions: Record<string, Session>, agent: AgentId, projectPath: string, cwd = projectPath) {
   return Object.values(sessions)
     .filter((s) => s.agent === agent && s.projectPath === projectPath && samePath(sessionCwd(s), cwd))
@@ -362,7 +365,7 @@ export const useStore = create<State>((set, get) => {
     sessions: {},
     projects: [],
     maximized: null,
-    layout: "row",
+    layout: "two",
 
     init: async () => {
       try {
@@ -386,7 +389,7 @@ export const useStore = create<State>((set, get) => {
           ready: true,
           available: boot.available,
           projects: boot.projects,
-          layout: ws.layout ?? "row",
+          layout: normalizeLayout(ws.layout),
           panes: panes.map((p) => ({
             ...p,
             sessionId: null,

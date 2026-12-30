@@ -76,7 +76,7 @@ export function PaneSetup({ pane, onDone, onCancel }: { pane: Pane; onDone: () =
                 hint={ok ? undefined : "未安装 CLI"}
                 disabled={!ok}
                 selected={agent === a.id && ok}
-                icon={<AgentMark agent={a.id} size={32} muted={agent !== a.id || !ok} />}
+                icon={<AgentMark agent={a.id} size={32} />}
                 onClick={() => !busy && setAgent(a.id)}
               />
             );

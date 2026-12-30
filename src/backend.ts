@@ -33,6 +33,43 @@ export interface WorktreeInfo {
   head: string;
 }
 
+export interface GitRepoRef {
+  project: string;
+  cwd: string;
+}
+
+export interface GitFile {
+  path: string;
+  origPath: string | null;
+  staged: boolean;
+  unstaged: boolean;
+  untracked: boolean;
+  status: string;
+}
+
+export interface GitCommit {
+  hash: string;
+  short: string;
+  subject: string;
+  author: string;
+  time: number;
+}
+
+export interface GitRepoStatus {
+  project: string;
+  cwd: string;
+  ok: boolean;
+  error: string | null;
+  branch: string;
+  detached: boolean;
+  upstream: string | null;
+  ahead: number;
+  behind: number;
+  dirty: number;
+  branches: string[];
+  files: GitFile[];
+}
+
 export const backend = {
   cliVersion: (agent: AgentId) => invoke<string | null>("cli_version", { agent }),
   cliUpdateAvailable: (agent: AgentId, current: string) =>
@@ -42,6 +79,28 @@ export const backend = {
   checkWorktree: (project: string, path: string) => invoke<void>("check_worktree", { project, path }),
   createWorktree: (project: string, branch: string, base: string | null) =>
     invoke<string>("create_worktree", { project, branch, base }),
+  gitOverview: (repos: GitRepoRef[]) => invoke<GitRepoStatus[]>("git_overview", { repos }),
+  gitDiff: (project: string, cwd: string, path: string, staged: boolean) =>
+    invoke<string>("git_diff", { project, cwd, path, staged }),
+  gitStage: (project: string, cwd: string, paths: string[]) =>
+    invoke<GitRepoStatus>("git_stage", { project, cwd, paths }),
+  gitUnstage: (project: string, cwd: string, paths: string[]) =>
+    invoke<GitRepoStatus>("git_unstage", { project, cwd, paths }),
+  gitCommit: (project: string, cwd: string, message: string) =>
+    invoke<GitRepoStatus>("git_commit", { project, cwd, message }),
+  gitCheckout: (project: string, cwd: string, branch: string) =>
+    invoke<GitRepoStatus>("git_checkout", { project, cwd, branch }),
+  gitPull: (project: string, cwd: string) => invoke<GitRepoStatus>("git_pull", { project, cwd }),
+  gitPush: (project: string, cwd: string) => invoke<GitRepoStatus>("git_push", { project, cwd }),
+  gitDiscard: (project: string, cwd: string, paths: string[], staged: boolean) =>
+    invoke<GitRepoStatus>("git_discard", { project, cwd, paths, staged }),
+  gitCreateBranch: (project: string, cwd: string, branch: string) =>
+    invoke<GitRepoStatus>("git_create_branch", { project, cwd, branch }),
+  gitFetch: (project: string, cwd: string) => invoke<GitRepoStatus>("git_fetch", { project, cwd }),
+  gitHistory: (project: string, cwd: string) => invoke<GitCommit[]>("git_history", { project, cwd }),
+  gitCommitDiff: (project: string, cwd: string, hash: string) => invoke<string>("git_commit_diff", { project, cwd, hash }),
+  gitFiles: (project: string, cwd: string) => invoke<string[]>("git_files", { project, cwd }),
+  gitReadFile: (project: string, cwd: string, path: string) => invoke<string>("git_read_file", { project, cwd, path }),
   bootstrap: () =>
     invoke<{ workspace: unknown; projects: Project[]; available: AgentId[] }>("bootstrap"),
   saveWorkspace: (workspace: unknown) => invoke<void>("save_workspace", { workspace }),

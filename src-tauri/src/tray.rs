@@ -22,7 +22,7 @@ pub fn setup(app: &App) -> tauri::Result<()> {
         .config()
         .product_name
         .clone()
-        .unwrap_or_else(|| "DedsiAiDesktop".into());
+        .unwrap_or_else(|| "DedsiAiCodingDesktop".into());
     let mut tray = TrayIconBuilder::with_id(TRAY_ID)
         .tooltip(tooltip)
         .menu(&menu)

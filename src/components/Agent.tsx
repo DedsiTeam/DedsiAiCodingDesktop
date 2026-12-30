@@ -1,9 +1,21 @@
-import { AGENTS } from "../agents";
+import antigravityLogo from "../assets/agents/antigravity.svg";
+import codexLogo from "../assets/agents/codex.svg";
+import grokLogo from "../assets/agents/grok-build.svg";
 import type { AgentId, SessionStatus } from "../types";
-import { Avatar, Indicator } from "../ui";
+import { Indicator } from "../ui";
 
-export function AgentMark({ agent, size, muted }: { agent: AgentId; size?: number; muted?: boolean }) {
-  return <Avatar text={AGENTS[agent].mark} size={size} muted={muted} />;
+const LOGOS: Record<AgentId, string> = {
+  grok: grokLogo,
+  agy: antigravityLogo,
+  codex: codexLogo,
+};
+
+export function AgentMark({ agent, size = 32 }: { agent: AgentId; size?: number }) {
+  return (
+    <span className={`agent-mark agent-mark--${agent}`} style={{ width: size, height: size }} aria-hidden>
+      <img src={LOGOS[agent]} alt="" draggable={false} />
+    </span>
+  );
 }
 
 export const STATUS_LABEL: Record<SessionStatus, string> = {

@@ -60,6 +60,27 @@
   background: #f7f9fc;
   border-bottom: 1px solid rgba(27, 40, 56, 0.08);
 }
+.ui-diff__fold {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #6b7280;
+  cursor: pointer;
+}
+.ui-diff__fold svg {
+  transition: transform 0.15s;
+}
+.ui-diff__file:not(.is-collapsed) .ui-diff__fold svg {
+  transform: rotate(90deg);
+}
+.ui-diff__file.is-collapsed .ui-diff__path {
+  border-bottom: 0;
+}
 .ui-diff__path span,
 .ui-diff__path .path-link {
   flex: 1;

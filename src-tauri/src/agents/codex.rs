@@ -168,7 +168,7 @@ impl Inner {
             rpc.request(
                 "initialize",
                 json!({
-                    "clientInfo": { "name": "DedsiAiDesktop", "version": env!("CARGO_PKG_VERSION") },
+                    "clientInfo": { "name": "DedsiAiCodingDesktop", "version": env!("CARGO_PKG_VERSION") },
                     "capabilities": { "experimentalApi": true, "requestAttestation": false }
                 }),
             ),

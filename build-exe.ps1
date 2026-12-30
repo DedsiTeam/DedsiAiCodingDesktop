@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-  打包 DedsiAiDesktop 的 Windows 安装包。
+  打包 DedsiAiCodingDesktop 的 Windows 安装包。
 .DESCRIPTION
   安装依赖并执行 Tauri 正式构建，把安装包 exe 输出到 release 目录。
 .EXAMPLE

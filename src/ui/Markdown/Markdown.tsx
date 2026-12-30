@@ -32,8 +32,35 @@ interface MdNode {
   children?: MdNode[];
 }
 
+const HTTP_URL = /https?:\/\/[^\s<>"'`]+/gi;
+const URL_TRAIL = /[.,;:!?，。；：！？)\]}>》】]+$/;
+
+function trimHttpUrl(raw: string): string {
+  return raw.replace(URL_TRAIL, "");
+}
+
+function isHttpUrl(raw: string): boolean {
+  return /^https?:\/\/\S+$/i.test(raw.trim());
+}
+
+function findHttpUrls(text: string): { start: number; end: number; text: string }[] {
+  const matches: { start: number; end: number; text: string }[] = [];
+  for (const match of text.matchAll(HTTP_URL)) {
+    if (match.index == null) continue;
+    const value = trimHttpUrl(match[0]);
+    if (!value) continue;
+    matches.push({ start: match.index, end: match.index + value.length, text: value });
+  }
+  return matches;
+}
+
 function linkifyText(value: string): MdNode[] {
-  const matches = findLocalPaths(value);
+  const matches: { start: number; end: number; text: string }[] = [];
+  for (const match of [...findHttpUrls(value), ...findLocalPaths(value)].sort((a, b) => a.start - b.start)) {
+    const prev = matches[matches.length - 1];
+    if (prev && match.start < prev.end) continue;
+    matches.push(match);
+  }
   if (!matches.length) return [{ type: "text", value }];
   const nodes: MdNode[] = [];
   let cursor = 0;
@@ -57,7 +84,9 @@ function remarkLocalPaths() {
       const next: MdNode[] = [];
       for (const child of node.children) {
         if (child.type === "text" && child.value) next.push(...linkifyText(child.value));
-        else if (child.type === "inlineCode" && child.value && isLocalPath(child.value)) {
+        else if (child.type === "inlineCode" && child.value && isHttpUrl(child.value)) {
+          next.push({ type: "link", url: child.value.trim(), children: [child] });
+        } else if (child.type === "inlineCode" && child.value && isLocalPath(child.value)) {
           next.push({ type: "link", url: child.value, children: [child] });
         } else {
           walk(child);
@@ -117,10 +146,12 @@ function Link({ href, children, onLink }: { href?: string; children?: ReactNode;
   return (
     <a
       href={href}
-      title={href}
+      title={href && /^https?:\/\//i.test(href) ? `${href}\nCtrl+单击在浏览器中打开` : href}
       onClick={(e) => {
         e.preventDefault();
-        if (href) onLink?.(href);
+        if (!href) return;
+        if (/^https?:\/\//i.test(href) && !(e.ctrlKey || e.metaKey)) return;
+        onLink?.(href);
       }}
     >
       {children}
@@ -178,6 +209,11 @@ export const Markdown = memo(function Markdown({ children, className, basePath, 
         <span className="ui-markdown__img">[{alt || "图片"}]</span>
       ),
     pre: ({ children }) => <CodePre cwd={basePath}>{children}</CodePre>,
+    table: ({ children }) => (
+      <div className="ui-md-table">
+        <table>{children}</table>
+      </div>
+    ),
   }), [basePath, onLink]);
   return (
     <div className={cx("ui-markdown", className)}>

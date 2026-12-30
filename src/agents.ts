@@ -1,9 +1,9 @@
 import type { Agent, AgentId } from "./types";
 
 export const AGENTS: Record<AgentId, Agent> = {
-  grok: { id: "grok", name: "Grok Build", mark: "G" },
-  agy: { id: "agy", name: "Antigravity", mark: "A" },
-  codex: { id: "codex", name: "Codex", mark: "C" },
+  grok: { id: "grok", name: "Grok Build" },
+  agy: { id: "agy", name: "Antigravity" },
+  codex: { id: "codex", name: "Codex" },
 };
 
 export const AGENT_LIST = Object.values(AGENTS);

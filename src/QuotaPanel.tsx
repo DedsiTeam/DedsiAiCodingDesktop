@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore, type CSSProperties } from "react";
-import { Gauge, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
+import { RailIcon } from "./components/RailIcon";
 import { AGENT_LIST } from "./agents";
 import { backend } from "./backend";
 import type { Agent, AgentId, Quota } from "./types";
@@ -146,8 +147,9 @@ export function QuotaPanel() {
       label="订阅与额度"
       width={360}
       placement="right"
+      offsetY={-0.2}
       trigger={(props) => (
-        <IconButton {...props} label="订阅与额度" icon={<Gauge size={17} />} />
+        <IconButton {...props} label="订阅与额度" icon={<RailIcon name="quota" />} />
       )}
     >
       <div className="quota-header">

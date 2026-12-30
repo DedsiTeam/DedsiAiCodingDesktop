@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Eye, Plus } from "lucide-react";
 import { StatusDot } from "./components/Agent";
+import { RailIcon } from "./components/RailIcon";
 import { LayoutMenu } from "./LayoutMenu";
 import { SettingsPanel } from "./SettingsPanel";
 import logo from "./assets/logo.png";
 import { HiddenPanes } from "./pane/HiddenPanes";
 import { PaneView } from "./pane/PaneView";
 import { QuotaPanel } from "./QuotaPanel";
+import { GitRailButton, GitWorkspace } from "./GitPanel";
 import { paneCwd, useStore } from "./store";
 import { closeTerminals, toggleTerminal, useDocks } from "./terminal/state";
 import { Avatar, Badge, Button, EmptyState, IconButton, Surface, Toast, cx } from "./ui";
@@ -26,6 +28,8 @@ export default function App() {
 
   const rowRef = useRef<HTMLDivElement>(null);
   const [dragging, setDragging] = useState<string | null>(null);
+  const [gitOpen, setGitOpen] = useState(false);
+  const [activePane, setActivePane] = useState<string | null>(null);
   const all = Object.values(sessions);
   const running = all.filter((s) => s.status === "running");
   const waiting = all.filter((s) => s.status === "waiting");
@@ -115,23 +119,15 @@ export default function App() {
       const target = els.findIndex((el) => {
         const r = el.getBoundingClientRect();
         const inX = ev.clientX >= r.left - GAP / 2 && ev.clientX <= r.right + GAP / 2;
-        const inY = layout === "row" || (ev.clientY >= r.top - GAP / 2 && ev.clientY <= r.bottom + GAP / 2);
+        const inY = ev.clientY >= r.top - GAP / 2 && ev.clientY <= r.bottom + GAP / 2;
         return inX && inY;
       });
       if (target < 0) return;
       // DOM indexes skip hidden panes, so map the target back to its place in the full list.
       const list = useStore.getState().panes;
-      const from = list.findIndex((p) => p.id === id);
       const to = list.findIndex((p) => p.id === els[target].dataset.pane);
-      if (to < 0 || to === from) return;
-      if (layout !== "row") {
-        movePane(id, to);
-        return;
-      }
-      // Swap only after crossing the neighbour's midpoint, so panes of different widths don't flicker.
-      const r = els[target].getBoundingClientRect();
-      const mid = r.left + r.width / 2;
-      if ((to > from && ev.clientX > mid) || (to < from && ev.clientX < mid)) movePane(id, to);
+      if (to < 0 || to === list.findIndex((p) => p.id === id)) return;
+      movePane(id, to);
     };
     const up = () => {
       setDragging(null);
@@ -151,17 +147,18 @@ export default function App() {
   return (
     <div className={cx("app", maximized && "is-fullscreen", dragging && "is-dragging")}>
       <header className="topbar">
-        <div className="brand" title={import.meta.env.DEV ? "DedsiAi Dev" : "DedsiAi"}>
+        <div className="brand" title={import.meta.env.DEV ? "DedsiAiCoding Dev" : "DedsiAiCoding"}>
           <Avatar text="D" src={logo} size={28} />
-          <span className="brand-name">{import.meta.env.DEV ? "DedsiAi Dev" : "DedsiAi"}</span>
+          <span className="brand-name">{import.meta.env.DEV ? "DedsiAiCoding Dev" : "DedsiAiCoding"}</span>
         </div>
         <div className="topbar-actions" role="group" aria-label="面板工具">
-          <IconButton label="新建面板" icon={<Plus size={17} />} onClick={addPane} />
+          <IconButton label="新建面板" icon={<RailIcon name="plus" />} onClick={addPane} />
           <LayoutMenu layout={layout} onChange={setLayout} />
           <div className="topbar-center">
             <QuotaPanel />
           </div>
           <SettingsPanel />
+          <GitRailButton open={gitOpen} onToggle={() => setGitOpen((open) => !open)} />
         </div>
         <div className="topbar-status">
           {running.length > 0 && (
@@ -188,7 +185,8 @@ export default function App() {
         </div>
       </header>
 
-      <div className="app-main">
+      <div className={cx("app-main", gitOpen && "is-git")}>
+        {gitOpen && <GitWorkspace onClose={() => setGitOpen(false)} />}
         {!ready ? null : panes.length === 0 ? (
           <div className="empty-app">
             <Surface variant="glass" className="empty-card">
@@ -224,6 +222,8 @@ export default function App() {
                 key={pane.id}
                 pane={pane}
                 dragging={dragging === pane.id}
+                selected={activePane === pane.id}
+                onActivate={() => setActivePane(pane.id)}
                 onDragStart={(e) => startDrag(pane.id, e)}
               />
             ))}
