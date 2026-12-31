@@ -14,6 +14,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Bold,
+  BookmarkPlus,
   Box,
   Boxes,
   BringToFront,
@@ -21,6 +22,7 @@ import {
   Code2,
   Copy,
   Download,
+  FileCode2,
   Group,
   Hand,
   ImagePlus,
@@ -50,11 +52,13 @@ import { backend, type TodoItemRecord } from "../backend";
 import { TodoDetailDialog, TodoEditorDialog } from "../todos/TodoDialogs";
 import { PRIORITY_LABEL, STATUS_LABEL, type TodoPriority, type TodoStatus } from "../todos/types";
 import "../todos/TodoWorkspace.css";
-import { Button, ConfirmDialog, IconButton, Input, cx } from "../ui";
+import { Button, ConfirmDialog, Dialog, IconButton, Input, Textarea, cx } from "../ui";
 import { CanvasNodeView } from "./CanvasNodeView";
 import { CONTAINER_DEFS, type ContainerDef } from "./containers";
 import { DDD_DEFS, buildCompleteDddModel, type DddNodeDef } from "./ddd";
 import { buildAnimatedHtml, renderCanvasToPngBase64 } from "./export";
+import { MermaidDialog } from "./MermaidDialog";
+import { parseMermaidToCanvas } from "./mermaid";
 import { ALL_SHAPES, buildShapeSvgPath, getShape, type ShapeDef } from "./shapes";
 import {
   NOTE_COLORS,
@@ -129,6 +133,12 @@ export function CanvasEditor({ doc, onBack }: CanvasEditorProps) {
   const [spaceDown, setSpaceDown] = useState(false);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [showMinimap, setShowMinimap] = useState(true);
+  const [mermaidOpen, setMermaidOpen] = useState(false);
+  const [templateDialog, setTemplateDialog] = useState<{ open: boolean; name: string; description: string }>({
+    open: false,
+    name: "",
+    description: "",
+  });
 
   // Save state
   const [saveState, setSaveState] = useState<"saved" | "saving" | "dirty" | "error">("saved");
@@ -158,7 +168,7 @@ export function CanvasEditor({ doc, onBack }: CanvasEditorProps) {
   viewRef.current = view;
   const loadedRef = useRef(false);
   const todoDialogOpenRef = useRef(false);
-  todoDialogOpenRef.current = Boolean(viewingTodo || editingTodo || confirmDeleteTodo);
+  todoDialogOpenRef.current = Boolean(viewingTodo || editingTodo || confirmDeleteTodo || mermaidOpen || templateDialog.open);
   const saveTimerRef = useRef<number | null>(null);
 
   const flashStatus = useCallback((msg: string) => {
@@ -1189,6 +1199,28 @@ export function CanvasEditor({ doc, onBack }: CanvasEditorProps) {
     );
     if (dragIds.size === 0) return;
 
+    // Container child-following: dragging a container (unless holding Alt) carries contained nodes along
+    if (!e.altKey) {
+      const draggedContainers = itemsRef.current.filter((el) => dragIds.has(el.id) && el.kind === "container");
+      if (draggedContainers.length > 0) {
+        for (const candidate of itemsRef.current) {
+          if (candidate.kind === "arrow" || candidate.locked || dragIds.has(candidate.id)) continue;
+          const cx = candidate.x + candidate.width / 2;
+          const cy = candidate.y + candidate.height / 2;
+          const inside = draggedContainers.some(
+            (c) =>
+              c.id !== candidate.id &&
+              cx >= c.x &&
+              cx <= c.x + c.width &&
+              cy >= c.y &&
+              cy <= c.y + c.height &&
+              (candidate.kind !== "container" || candidate.width * candidate.height < c.width * c.height),
+          );
+          if (inside) dragIds.add(candidate.id);
+        }
+      }
+    }
+
     const startWorld = screenToWorld(e.clientX, e.clientY);
     const snapshot = itemsRef.current;
     const origPos = new Map<string, { x: number; y: number }>();
@@ -1688,6 +1720,18 @@ export function CanvasEditor({ doc, onBack }: CanvasEditorProps) {
         <div className="canvas-toolbar-group">
           <IconButton size="sm" label="撤销 (Ctrl+Z)" icon={<Undo2 size={14} />} disabled={!historyMeta.canUndo} onClick={undo} />
           <IconButton size="sm" label="重做 (Ctrl+Y)" icon={<Redo2 size={14} />} disabled={!historyMeta.canRedo} onClick={redo} />
+          <span className="canvas-sep" />
+          <Button size="sm" icon={<FileCode2 size={13} />} onClick={() => setMermaidOpen(true)}>
+            Mermaid
+          </Button>
+          <Button
+            size="sm"
+            icon={<BookmarkPlus size={13} />}
+            disabled={items.length === 0}
+            onClick={() => setTemplateDialog({ open: true, name: `${doc.title} 模板`, description: doc.description })}
+          >
+            存为模板
+          </Button>
           <span className="canvas-sep" />
           <IconButton size="sm" label="立即保存 (Ctrl+S)" icon={<Save size={14} />} onClick={() => void saveNow()} />
           <div className="canvas-pop-anchor">
@@ -2544,6 +2588,77 @@ export function CanvasEditor({ doc, onBack }: CanvasEditorProps) {
       >
         确定删除待办「{confirmDeleteTodo?.title}」吗？同时会从当前画布移除对应待办卡片，此操作不可撤销。
       </ConfirmDialog>
+
+      {mermaidOpen && (
+        <MermaidDialog
+          items={items}
+          selectedIds={selectedIds}
+          onClose={() => setMermaidOpen(false)}
+          onImport={(src) => {
+            const center = viewportCenterWorld();
+            const generated = parseMermaidToCanvas(src, center.x, center.y - 120, nextTopZ(), nextBottomZ());
+            if (generated.length === 0) {
+              flashStatus("未识别到可生成的 Mermaid 节点");
+              return;
+            }
+            commitItems((prev) => [...prev, ...generated]);
+            setSelectedIds(new Set(generated.map((g) => g.id)));
+            flashStatus(`已生成 ${generated.filter((g) => g.kind !== "arrow").length} 个节点`);
+          }}
+        />
+      )}
+
+      <Dialog
+        open={templateDialog.open}
+        onClose={() => setTemplateDialog((s) => ({ ...s, open: false }))}
+        title="存为自定义画布模板"
+        width={420}
+        footer={
+          <>
+            <Button onClick={() => setTemplateDialog((s) => ({ ...s, open: false }))}>取消</Button>
+            <Button
+              variant="primary"
+              disabled={!templateDialog.name.trim()}
+              onClick={async () => {
+                try {
+                  await backend.canvasSaveTemplate(
+                    templateDialog.name.trim(),
+                    templateDialog.description.trim(),
+                    itemsRef.current,
+                  );
+                  setTemplateDialog((s) => ({ ...s, open: false }));
+                  flashStatus("已存为自定义模板");
+                } catch (e) {
+                  flashStatus(`保存模板失败：${e instanceof Error ? e.message : String(e)}`);
+                }
+              }}
+            >
+              保存模板
+            </Button>
+          </>
+        }
+      >
+        <div className="todo-form">
+          <label className="todo-field">
+            <span className="todo-field-label">模板名称</span>
+            <Input
+              autoFocus
+              value={templateDialog.name}
+              onChange={(e) => setTemplateDialog((s) => ({ ...s, name: e.target.value }))}
+              placeholder="例如：电商微服务架构模板"
+            />
+          </label>
+          <label className="todo-field">
+            <span className="todo-field-label">模板说明（可选）</span>
+            <Textarea
+              rows={3}
+              value={templateDialog.description}
+              onChange={(e) => setTemplateDialog((s) => ({ ...s, description: e.target.value }))}
+              placeholder="简述该模板的适用场景…"
+            />
+          </label>
+        </div>
+      </Dialog>
     </div>
   );
 }

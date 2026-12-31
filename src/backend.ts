@@ -130,6 +130,14 @@ export interface CanvasContentRecord {
   items: unknown[];
 }
 
+export interface CanvasTemplateRecord {
+  id: string;
+  name: string;
+  description: string;
+  items: unknown[];
+  createdAt: number;
+}
+
 export const backend = {
   cliVersion: (agent: AgentId) => invoke<string | null>("cli_version", { agent }),
   cliUpdateAvailable: (agent: AgentId, current: string) =>
@@ -242,6 +250,10 @@ export const backend = {
   canvasLoadContent: (id: string) => invoke<CanvasContentRecord>("canvas_load_content", { id }),
   canvasSaveContent: (id: string, view: CanvasViewRecord, items: unknown[]) =>
     invoke<void>("canvas_save_content", { id, view, items }),
+  canvasListTemplates: () => invoke<CanvasTemplateRecord[]>("canvas_list_templates"),
+  canvasSaveTemplate: (name: string, description: string, items: unknown[]) =>
+    invoke<CanvasTemplateRecord>("canvas_save_template", { name, description, items }),
+  canvasDeleteTemplate: (id: string) => invoke<boolean>("canvas_delete_template", { id }),
   canvasSaveExport: (path: string, content: string, isBase64: boolean) =>
     invoke<void>("canvas_save_export", { path, content, isBase64 }),
 };

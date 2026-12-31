@@ -532,6 +532,26 @@ fn canvas_save_content(
 }
 
 #[tauri::command]
+fn canvas_list_templates(state: State<AppState>) -> CmdResult<Vec<canvas::CanvasTemplate>> {
+    canvas::list_templates(&state.storage).map_err(err)
+}
+
+#[tauri::command]
+fn canvas_save_template(
+    state: State<AppState>,
+    name: String,
+    description: String,
+    items: Vec<Value>,
+) -> CmdResult<canvas::CanvasTemplate> {
+    canvas::save_template(&state.storage, name, description, items).map_err(err)
+}
+
+#[tauri::command]
+fn canvas_delete_template(state: State<AppState>, id: String) -> CmdResult<bool> {
+    canvas::delete_template(&state.storage, &id).map_err(err)
+}
+
+#[tauri::command]
 fn canvas_save_export(path: String, content: String, is_base64: bool) -> CmdResult<()> {
     canvas::save_export_file(&path, &content, is_base64).map_err(err)
 }
@@ -673,6 +693,9 @@ pub fn run() {
             canvas_delete_many,
             canvas_load_content,
             canvas_save_content,
+            canvas_list_templates,
+            canvas_save_template,
+            canvas_delete_template,
             canvas_save_export,
             read_image_data_url
         ])

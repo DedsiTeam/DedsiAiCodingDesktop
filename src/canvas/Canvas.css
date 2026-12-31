@@ -1110,3 +1110,119 @@
   font-size: 12.5px;
   pointer-events: none;
 }
+
+/* Mermaid Dialog */
+.canvas-mermaid-tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--hair);
+}
+.canvas-mermaid-tab {
+  padding: 7px 14px;
+  font-size: 13px;
+  color: var(--g600);
+  border-bottom: 2px solid transparent;
+}
+.canvas-mermaid-tab.is-active {
+  color: var(--theme);
+  font-weight: 600;
+  border-bottom-color: var(--theme);
+}
+.canvas-mermaid-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.canvas-mermaid-opts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.canvas-mermaid-hint {
+  font-size: 12px;
+  color: var(--g500);
+}
+.canvas-mermaid-pre {
+  margin: 0;
+  padding: 12px;
+  max-height: 300px;
+  overflow: auto;
+  background: var(--g50);
+  border: 1px solid var(--line);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--g700);
+  white-space: pre-wrap;
+}
+.canvas-mermaid-input {
+  border: 1px solid var(--line);
+  background: var(--g50);
+  padding: 10px 12px;
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+/* Template Gallery */
+.canvas-tpl-gallery {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.canvas-tpl-section-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--g500);
+}
+.canvas-tpl-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.canvas-tpl-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  background: var(--g50);
+  border: 1px solid var(--line);
+  border-radius: 0;
+  text-align: left;
+  cursor: pointer;
+}
+.canvas-tpl-card:hover {
+  border-color: var(--theme);
+  background: var(--white);
+}
+.canvas-tpl-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.canvas-tpl-card-head strong {
+  font-size: 13px;
+  color: var(--g700);
+}
+.canvas-tpl-tag {
+  font-size: 11px;
+  padding: 1px 6px;
+  background: var(--g100);
+  color: var(--theme-text);
+}
+.canvas-tpl-card p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--g500);
+  line-height: 1.45;
+}
+.canvas-tpl-empty {
+  padding: 18px;
+  background: var(--g50);
+  border: 1px dashed var(--line);
+  color: var(--g500);
+  font-size: 12px;
+  text-align: center;
+}
