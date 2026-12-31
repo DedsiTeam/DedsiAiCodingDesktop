@@ -38,6 +38,8 @@ interface State {
   addPrompt: (text: string) => void;
   updatePrompt: (id: string, text: string) => void;
   removePrompt: (id: string) => void;
+  removePrompts: (ids: string[]) => void;
+  movePrompt: (id: string, to: number) => void;
   setError: (error: string | null) => void;
   setLayout: (layout: LayoutMode) => void;
   addPane: () => void;
@@ -505,6 +507,21 @@ export const useStore = create<State>((set, get) => {
     },
 
     removePrompt: (id) => set((st) => ({ prompts: st.prompts.filter((prompt) => prompt.id !== id) })),
+
+    removePrompts: (ids) => {
+      const target = new Set(ids);
+      set((st) => ({ prompts: st.prompts.filter((prompt) => !target.has(prompt.id)) }));
+    },
+
+    movePrompt: (id, to) =>
+      set((st) => {
+        const from = st.prompts.findIndex((prompt) => prompt.id === id);
+        if (from < 0 || from === to || to < 0 || to >= st.prompts.length) return st;
+        const prompts = [...st.prompts];
+        const [item] = prompts.splice(from, 1);
+        prompts.splice(to, 0, item);
+        return { prompts };
+      }),
 
     addPane: () =>
       set((st) => {
