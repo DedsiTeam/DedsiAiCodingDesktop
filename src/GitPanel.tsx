@@ -4,11 +4,7 @@ import {
   ArrowLeft,
   ArrowUpFromLine,
   Check,
-  ChevronRight,
   CloudDownload,
-  File,
-  Folder,
-  FolderOpen,
   GitBranch,
   GitBranchPlus,
   Trash2,
@@ -23,7 +19,6 @@ import { backend, type GitCommit, type GitFile, type GitRepoStatus } from "./bac
 import { RailIcon } from "./components/RailIcon";
 import { useStore } from "./store";
 import type { Pane, Project } from "./types";
-import { GitFilePreview } from "./GitFilePreview";
 import { Button, ConfirmDialog, Dialog, DiffView, IconButton, Input, Select, Textarea, cx } from "./ui";
 
 interface RepoTarget {
@@ -32,13 +27,7 @@ interface RepoTarget {
   worktree: boolean;
 }
 
-type GitTab = "files" | "changes" | "history";
-
-interface TreeNode {
-  name: string;
-  path: string;
-  children: TreeNode[];
-}
+type GitTab = "changes" | "history";
 
 const MARKS: Record<string, string> = {
   M: "修改",
@@ -105,31 +94,6 @@ function syncLabel(status: GitRepoStatus) {
   return parts.join(" · ") || "已同步";
 }
 
-function buildTree(paths: string[]): TreeNode[] {
-  const root: TreeNode = { name: "", path: "", children: [] };
-  for (const path of paths) {
-    const parts = path.split("/").filter(Boolean);
-    let node = root;
-    let current = "";
-    parts.forEach((part, index) => {
-      current = current ? `${current}/${part}` : part;
-      let child = node.children.find((item) => item.name === part);
-      if (!child) {
-        child = { name: part, path: current, children: [] };
-        node.children.push(child);
-      }
-      node = child;
-      if (index === parts.length - 1) node.path = path;
-    });
-  }
-  const sort = (nodes: TreeNode[]) => {
-    nodes.sort((a, b) => Number(b.children.length > 0) - Number(a.children.length > 0) || a.name.localeCompare(b.name));
-    nodes.forEach((node) => sort(node.children));
-  };
-  sort(root.children);
-  return root.children;
-}
-
 function formatTime(time: number) {
   if (!time) return "";
   return new Date(time * 1000).toLocaleString("zh-CN", { hour12: false });
@@ -157,9 +121,8 @@ export function GitWorkspace({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<GitTab>("changes");
-  const [files, setFiles] = useState<string[]>([]);
   const [commits, setCommits] = useState<GitCommit[]>([]);
-  const [preview, setPreview] = useState<{ title: string; text: string; diff: boolean } | null>(null);
+  const [preview, setPreview] = useState<{ title: string; text: string } | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const [branchName, setBranchName] = useState("");
@@ -202,7 +165,6 @@ export function GitWorkspace({
   const loadSide = useCallback(async () => {
     if (!target || !status?.ok) return;
     try {
-      if (tab === "files") setFiles(await backend.gitFiles(target.project.path, target.cwd));
       if (tab === "history") setCommits(await backend.gitHistory(target.project.path, target.cwd));
     } catch (reason) {
       setError(String(reason));
@@ -290,7 +252,7 @@ export function GitWorkspace({
     setBusy(true);
     setError(null);
     try {
-      setPreview({ title, text: await load(), diff: true });
+      setPreview({ title, text: await load() });
     } catch (reason) {
       setPreview(null);
       setPicked(null);
@@ -302,7 +264,6 @@ export function GitWorkspace({
 
   const staged = status?.files.filter((file) => file.staged) ?? [];
   const changed = status?.files.filter((file) => file.untracked || file.unstaged) ?? [];
-  const tree = useMemo(() => buildTree(files), [files]);
   const locked = busy || loading;
 
   return (
@@ -447,7 +408,6 @@ export function GitWorkspace({
         <div className="git-tabs" role="tablist">
           {(
             [
-              ["files", "工作区"],
               ["changes", `变更${status?.dirty ? ` ${status.dirty}` : ""}`],
               ["history", "历史"],
             ] as const
@@ -459,16 +419,6 @@ export function GitWorkspace({
         </div>
         <div className="git-split">
           <div className="git-scroll">
-            {tab === "files" && (
-              <FileTree
-                nodes={tree}
-                picked={picked}
-                onOpen={(path) => {
-                  setPicked(path);
-                  void showFile(target, path, setPreview, setPicked, setError, setBusy);
-                }}
-              />
-            )}
             {tab === "changes" && (
               <div className="git-change-list">
                 <ChangeGroup
@@ -529,12 +479,13 @@ export function GitWorkspace({
             {tab === "history" && commits.length === 0 && <p className="git-empty">还没有提交。</p>}
           </div>
           <div className="git-preview">
-            {preview && (tab === "history" || !preview.diff) && (
+            {preview && tab === "history" && (
               <div className="git-preview-title" title={preview.title}>{preview.title}</div>
             )}
-            {preview?.diff && target && <DiffView collapsible text={preview.text} basePath={target.cwd} />}
-            {preview && !preview.diff && <GitFilePreview path={preview.title} text={preview.text} />}
-            {!preview && <p className="git-empty">选择左侧的文件或提交查看内容。</p>}
+            {preview && target && (
+              <DiffView collapsible defaultExpanded={tab === "changes"} text={preview.text} basePath={target.cwd} />
+            )}
+            {!preview && <p className="git-empty">选择左侧的改动或提交查看差异。</p>}
           </div>
         </div>
         {tab === "changes" && target && status?.ok && (
@@ -720,70 +671,6 @@ export function GitWorkspace({
         丢弃后不能从这里恢复：{discard?.label}
       </ConfirmDialog>
     </section>
-  );
-}
-
-async function showFile(
-  target: RepoTarget | null,
-  path: string,
-  setPreview: (preview: { title: string; text: string; diff: boolean } | null) => void,
-  setPicked: (picked: string | null) => void,
-  setError: (error: string | null) => void,
-  setBusy: (busy: boolean) => void,
-) {
-  if (!target) return;
-  setBusy(true);
-  setError(null);
-  try {
-    setPreview({ title: path, text: await backend.gitReadFile(target.project.path, target.cwd, path), diff: false });
-  } catch (reason) {
-    setPreview(null);
-    setPicked(null);
-    setError(String(reason));
-  } finally {
-    setBusy(false);
-  }
-}
-
-function FileTree({
-  nodes,
-  picked,
-  onOpen,
-  depth = 0,
-}: {
-  nodes: TreeNode[];
-  picked: string | null;
-  onOpen: (path: string) => void;
-  depth?: number;
-}) {
-  return (
-    <ul className={depth === 0 ? "git-tree" : "git-tree git-tree-nested"}>
-      {nodes.map((node) => (
-        <li key={node.path}>
-          {node.children.length > 0 ? (
-            <details>
-              <summary>
-                <ChevronRight size={14} className="git-tree-chevron" />
-                <Folder size={14} className="git-tree-folder" />
-                <FolderOpen size={14} className="git-tree-folder-open" />
-                <span>{node.name}</span>
-              </summary>
-              <FileTree nodes={node.children} picked={picked} onOpen={onOpen} depth={depth + 1} />
-            </details>
-          ) : (
-            <button
-              type="button"
-              className={picked === node.path ? "is-active" : undefined}
-              title={node.path}
-              onClick={() => onOpen(node.path)}
-            >
-              <File size={14} />
-              <span>{node.name}</span>
-            </button>
-          )}
-        </li>
-      ))}
-    </ul>
   );
 }
 

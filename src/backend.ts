@@ -101,8 +101,6 @@ export const backend = {
   gitFetch: (project: string, cwd: string) => invoke<GitRepoStatus>("git_fetch", { project, cwd }),
   gitHistory: (project: string, cwd: string) => invoke<GitCommit[]>("git_history", { project, cwd }),
   gitCommitDiff: (project: string, cwd: string, hash: string) => invoke<string>("git_commit_diff", { project, cwd, hash }),
-  gitFiles: (project: string, cwd: string) => invoke<string[]>("git_files", { project, cwd }),
-  gitReadFile: (project: string, cwd: string, path: string) => invoke<string>("git_read_file", { project, cwd, path }),
   bootstrap: () =>
     invoke<{ workspace: unknown; projects: Project[]; available: AgentId[] }>("bootstrap"),
   saveWorkspace: (workspace: unknown) => invoke<void>("save_workspace", { workspace }),

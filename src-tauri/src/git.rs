@@ -563,38 +563,6 @@ pub async fn commit_diff(allowed: &[String], project: &str, cwd: &str, hash: &st
     Ok(text)
 }
 
-pub async fn files(allowed: &[String], project: &str, cwd: &str) -> Result<Vec<String>, String> {
-    ensure_cwd(allowed, project, cwd).await?;
-    let tracked = git(cwd, &["ls-files", "-z"], LOCAL_TIMEOUT).await?;
-    let extra = git(cwd, &["ls-files", "-z", "--others", "--exclude-standard"], LOCAL_TIMEOUT).await?;
-    let mut names = std::collections::BTreeSet::new();
-    for raw in [tracked, extra] {
-        for path in raw.split('\0') {
-            let path = path.trim_end_matches(['\r', '\n']);
-            if !path.is_empty() {
-                names.insert(path.replace('\\', "/"));
-            }
-            if names.len() >= 8000 {
-                break;
-            }
-        }
-    }
-    Ok(names.into_iter().collect())
-}
-
-pub async fn read_file(allowed: &[String], project: &str, cwd: &str, path: &str) -> Result<String, String> {
-    ensure_cwd(allowed, project, cwd).await?;
-    let full = inside_cwd(cwd, path)?;
-    let bytes = std::fs::read(&full).map_err(|e| format!("无法读取文件：{e}"))?;
-    if bytes.len() > DIFF_LIMIT {
-        return Err("文件过大，无法预览".into());
-    }
-    if bytes.contains(&0) {
-        return Err("二进制文件，无法预览".into());
-    }
-    String::from_utf8(bytes).map_err(|_| "文件不是 UTF-8，无法预览".into())
-}
-
 pub async fn push(allowed: &[String], project: &str, cwd: &str) -> Result<RepoStatus, String> {
     ensure_cwd(allowed, project, cwd).await?;
     let upstream = git(cwd, &["rev-parse", "--abbrev-ref", "@{upstream}"], LOCAL_TIMEOUT).await;
@@ -678,8 +646,6 @@ mod tests {
         assert!(!deleted.branches.iter().any(|name| name == "topic"));
         let commits = history(&allowed, &path, &path).await.unwrap();
         assert_eq!(commits[0].subject, "init");
-        let listed = files(&allowed, &path, &path).await.unwrap();
-        assert!(listed.iter().any(|name| name == "readme.txt"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

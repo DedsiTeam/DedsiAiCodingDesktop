@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ChevronRight, ChevronsDownUp, ChevronsUpDown, Expand } from "lucide-react";
 import { Button, IconButton } from "../Button/Button";
 import { CopyButton } from "../CopyButton/CopyButton";
@@ -14,6 +14,7 @@ export interface DiffViewProps {
   text: string;
   basePath?: string | null;
   collapsible?: boolean;
+  defaultExpanded?: boolean;
 }
 
 function openDiffPath(path: string, basePath?: string | null) {
@@ -38,6 +39,11 @@ function Line({ row, numbered }: { row: DiffRow; numbered: boolean }) {
 
 function fileKey(file: ParsedDiff["files"][number], index: number) {
   return `${file.path ?? "diff"}-${index}`;
+}
+
+function expandedFiles(diff: ParsedDiff | null, open: boolean) {
+  if (!open || !diff) return {};
+  return Object.fromEntries(diff.files.map((file, index) => [fileKey(file, index), true]));
 }
 
 function DiffFileBlock({
@@ -125,21 +131,23 @@ function DiffBody({
   );
 }
 
-export function DiffView({ text, basePath, collapsible = false }: DiffViewProps) {
+export function DiffView({ text, basePath, collapsible = false, defaultExpanded = false }: DiffViewProps) {
   const diff = parseDiff(text);
+  const openByDefault = collapsible && defaultExpanded;
   const [open, setOpen] = useState(false);
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
-  useEffect(() => {
-    setExpanded({});
-  }, [text]);
+  const [fold, setFold] = useState(() => ({ text, openByDefault, expanded: expandedFiles(diff, openByDefault) }));
+  const foldCurrent = fold.text === text && fold.openByDefault === openByDefault;
+  const expanded = foldCurrent ? fold.expanded : expandedFiles(diff, openByDefault);
+  if (!foldCurrent) setFold({ text, openByDefault, expanded: expandedFiles(diff, openByDefault) });
   if (!diff) return null;
   const toggleFile = (key: string) => {
-    setExpanded((prev) => ({ ...prev, [key]: !prev[key] }));
+    setFold((prev) => {
+      const current = prev.text === text && prev.openByDefault === openByDefault ? prev.expanded : expandedFiles(diff, openByDefault);
+      return { text, openByDefault, expanded: { ...current, [key]: !current[key] } };
+    });
   };
-  const collapseAll = () => setExpanded({});
-  const expandAll = () => {
-    setExpanded(Object.fromEntries(diff.files.map((file, index) => [fileKey(file, index), true])));
-  };
+  const collapseAll = () => setFold({ text, openByDefault, expanded: {} });
+  const expandAll = () => setFold({ text, openByDefault, expanded: expandedFiles(diff, true) });
   const foldActions = collapsible ? (
     <>
       <IconButton label="全部折叠" size="sm" icon={<ChevronsDownUp size={13} />} onClick={collapseAll} />

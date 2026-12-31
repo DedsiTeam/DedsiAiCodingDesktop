@@ -128,18 +128,6 @@ async fn git_commit_diff(state: State<'_, AppState>, project: String, cwd: Strin
     git::commit_diff(&allowed, &project, &cwd, &hash).await
 }
 
-#[tauri::command]
-async fn git_files(state: State<'_, AppState>, project: String, cwd: String) -> CmdResult<Vec<String>> {
-    let allowed = saved_project_paths(&state)?;
-    git::files(&allowed, &project, &cwd).await
-}
-
-#[tauri::command]
-async fn git_read_file(state: State<'_, AppState>, project: String, cwd: String, path: String) -> CmdResult<String> {
-    let allowed = saved_project_paths(&state)?;
-    git::read_file(&allowed, &project, &cwd, &path).await
-}
-
 fn err(e: anyhow::Error) -> String {
     e.to_string()
 }
@@ -551,8 +539,6 @@ pub fn run() {
             git_fetch,
             git_history,
             git_commit_diff,
-            git_files,
-            git_read_file,
             add_project,
             remove_project,
             list_project_files,
