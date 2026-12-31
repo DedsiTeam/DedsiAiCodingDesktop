@@ -6,9 +6,8 @@
   min-height: 136px;
   height: clamp(180px, 34%, 360px);
   max-height: calc(100% - 158px);
-  background: linear-gradient(160deg, #ffffff80, #f6faff59 68%, #ffffff5e);
-  border-top: 1px solid #ffffffdf;
-  box-shadow: 0 -1px #657c9924, 0 -5px 18px #36578008;
+  background: var(--g50);
+  border-top: 1px solid var(--line);
   container-type: inline-size;
 }
 .terminal-dock.expanded {
@@ -44,8 +43,8 @@
 }
 .terminal-bar {
   padding: 8px 10px 6px 14px;
-  color: #3d506a;
-  border-bottom: 1px solid #526f9214;
+  color: var(--g600);
+  border-bottom: 1px solid var(--hair);
 }
 .terminal-bar .ui-icon-btn { color: inherit; width: 25px; height: 25px; }
 .terminal-mark { flex: none; margin-right: 6px; }
@@ -64,16 +63,16 @@
   text-overflow: ellipsis;
   overflow: hidden;
   padding: 0 11px;
-  border-radius: 18px;
+  border-radius: 0;
   font-size: 12px;
   font-weight: 500;
-  color: #52647d;
+  color: var(--g500);
 }
-.terminal-tabs button:hover { background: #ffffff59; }
+.terminal-tabs button:hover { background: var(--g100); }
 .terminal-tabs [aria-selected="true"] {
-  background: #ffffff96;
+  background: var(--white);
   color: var(--g700);
-  box-shadow: inset 0 0 0 1px #ffffffbf;
+  box-shadow: inset 0 -2px 0 var(--theme);
 }
 .terminal-tabs span { color: var(--g500); }
 .terminal-content {
@@ -100,10 +99,10 @@
   top: 4px;
   max-width: calc(100% - 20px);
   padding: 5px;
-  background: #f3f8ffef;
-  border: 1px solid var(--white);
-  box-shadow: 0 3px 12px #2034531e;
-  border-radius: 12px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-pop);
+  border-radius: 0;
 }
 .terminal-search input {
   background: none;
@@ -111,14 +110,14 @@
   border: 0;
   padding: 3px 6px;
   font-size: 12px;
-  border-radius: 6px;
+  border-radius: 0;
 }
 .terminal-search input[aria-invalid="true"] { color: #b2253a; }
 .terminal-review {
   margin: 0 10px 10px;
-  border-radius: 14px;
-  border: 1px solid var(--white);
-  background: #ffffff8c;
+  border-radius: 0;
+  border: 1px solid var(--line);
+  background: var(--white);
   padding: 6px;
   max-height: 55%;
   overflow: auto;

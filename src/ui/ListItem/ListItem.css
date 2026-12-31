@@ -1,16 +1,16 @@
 .ui-list-item {
   position: relative;
   flex: none;
-  border-radius: 11px;
+  border-radius: 0;
   border: 1px solid transparent;
   transition: background 0.15s, border-color 0.15s;
 }
 .ui-list-item:hover {
-  background: rgba(255, 255, 255, 0.4);
+  background: var(--hover);
 }
 .ui-list-item.is-selected {
-  background: rgba(255, 255, 255, 0.62);
-  border-color: rgba(255, 255, 255, 0.78);
+  background: var(--white);
+  border-color: var(--line);
 }
 .ui-list-item__main {
   width: 100%;
@@ -18,7 +18,7 @@
   align-items: center;
   gap: 10px;
   padding: 8px 10px;
-  border-radius: 10px;
+  border-radius: 0;
   text-align: left;
   color: var(--g600);
 }
@@ -79,18 +79,19 @@
   align-items: center;
   gap: 8px;
   padding: 14px 6px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.36);
-  border: 1px solid var(--hair);
+  border-radius: 0;
+  background: var(--white);
+  border: 1px solid var(--line);
   font-size: 12px;
   color: var(--g700);
   transition: background 0.15s, border-color 0.15s;
 }
 .ui-choice:hover {
-  background: rgba(255, 255, 255, 0.58);
+  background: var(--g50);
+  border-color: var(--g300);
 }
 .ui-choice.is-selected {
-  background: rgba(255, 255, 255, 0.72);
+  background: var(--white);
   border-color: var(--theme);
   color: var(--g700);
   font-weight: 600;
@@ -98,7 +99,7 @@
 .ui-choice:disabled {
   opacity: 0.45;
   cursor: default;
-  background: rgba(255, 255, 255, 0.55);
+  background: var(--g50);
 }
 .ui-choice__hint {
   margin-top: -6px;

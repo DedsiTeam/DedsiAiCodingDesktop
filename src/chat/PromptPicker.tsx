@@ -3,7 +3,7 @@ import { useStore } from "../store";
 import type { Session } from "../types";
 import { Dropdown, IconButton, type DropdownEntry } from "../ui";
 
-export function PromptPicker({ session, onSend }: { session: Session; onSend: (text: string, images: string[]) => void }) {
+export function PromptPicker({ session, onInsert }: { session: Session; onInsert: (text: string) => void }) {
   const prompts = useStore((s) => s.prompts);
   const items: DropdownEntry[] = prompts.length
     ? prompts.map((prompt) => {
@@ -11,8 +11,8 @@ export function PromptPicker({ session, onSend }: { session: Session; onSend: (t
         return {
           key: prompt.id,
           label: line,
-          disabled: !session.loaded || session.recalling,
-          onSelect: () => onSend(prompt.text, []),
+          disabled: !session.loaded,
+          onSelect: () => onInsert(prompt.text),
         };
       })
     : [{ key: "empty", label: "还没有常用提示词", description: "在左侧常用提示词里新建", disabled: true, onSelect: () => {} }];

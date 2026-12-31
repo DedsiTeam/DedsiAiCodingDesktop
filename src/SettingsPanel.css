@@ -27,14 +27,16 @@
   width: 100%;
   margin-bottom: 4px;
   padding: 9px 12px;
-  border-radius: 10px;
+  border-radius: 0;
+  border-left: 2px solid transparent;
 }
 .settings-layout aside button:hover {
   background: var(--hover);
 }
 .settings-layout aside button[aria-current] {
-  background: var(--line);
-  color: var(--theme-text);
+  background: var(--g100);
+  border-left-color: var(--theme);
+  color: var(--theme);
   font-weight: 650;
 }
 .settings-heading {
@@ -46,9 +48,9 @@
   padding: 16px;
   gap: 14px;
   margin-bottom: 10px;
-  background: var(--hover);
+  background: var(--g50);
   border: 1px solid var(--hair);
-  border-radius: 12px;
+  border-radius: 0;
 }
 .settings-cli > span {
   white-space: nowrap;

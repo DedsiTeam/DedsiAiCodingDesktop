@@ -52,14 +52,12 @@
   gap: 6px;
   height: 24px;
   padding: 0 10px;
-  border-radius: 999px;
+  border-radius: 0;
   font-size: 11.5px;
   white-space: nowrap;
   color: var(--g700);
-  background: rgba(255, 255, 255, 0.46);
-  border: 1px solid rgba(255, 255, 255, 0.7);
-  -webkit-backdrop-filter: blur(16px) saturate(160%);
-  backdrop-filter: blur(16px) saturate(160%);
+  background: var(--g100);
+  border: 1px solid var(--line);
 }
 .ui-badge--strong {
   background: var(--theme);
@@ -92,8 +90,9 @@
 }
 .ui-code--filled {
   padding: 8px 52px 8px 10px;
-  border-radius: 9px;
-  background: #f6f8fb;
+  border-radius: 0;
+  background: var(--g50);
+  border: 1px solid var(--hair);
 }
 .ui-code--filled + .ui-code-actions {
   top: 6px;
@@ -119,13 +118,13 @@
 
 .ui-progress {
   height: 6px;
-  border-radius: 999px;
+  border-radius: 0;
   background: var(--g200);
   overflow: hidden;
 }
 .ui-progress__bar {
   height: 100%;
-  border-radius: 999px;
+  border-radius: 0;
   background: var(--theme);
   transition: width 0.3s ease;
 }

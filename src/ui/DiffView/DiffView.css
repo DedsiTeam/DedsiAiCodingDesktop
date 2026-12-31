@@ -1,8 +1,8 @@
 .ui-diff {
   position: relative;
-  border: 1px solid rgba(27, 40, 56, 0.1);
-  border-radius: 9px;
-  background: #fbfcfe;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--white);
   overflow: hidden;
   font-family: var(--mono);
   font-size: 11.5px;
@@ -34,9 +34,9 @@
   justify-content: space-between;
   gap: 8px;
   padding: 4px 4px 4px 8px;
-  color: #3d4a5c;
-  background: #f3f6fa;
-  border-bottom: 1px solid rgba(27, 40, 56, 0.08);
+  color: var(--g600);
+  background: var(--g100);
+  border-bottom: 1px solid var(--line);
   font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
   font-size: 11.5px;
 }
@@ -56,9 +56,9 @@
   align-items: center;
   gap: 8px;
   padding: 5px 8px;
-  color: #243044;
-  background: #f7f9fc;
-  border-bottom: 1px solid rgba(27, 40, 56, 0.08);
+  color: var(--g700);
+  background: var(--g50);
+  border-bottom: 1px solid var(--hair);
 }
 .ui-diff__fold {
   display: grid;

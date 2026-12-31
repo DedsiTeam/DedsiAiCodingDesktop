@@ -8,9 +8,9 @@
   align-items: flex-start;
   gap: 9px;
   padding: 7px 10px;
-  border-radius: 10px;
-  border: 1px solid var(--hair);
-  background: rgba(255, 255, 255, 0.5);
+  border-radius: 0;
+  border: 1px solid var(--line);
+  background: var(--white);
   text-align: left;
   color: var(--g700);
   transition: border-color 0.15s, background 0.15s;
@@ -34,7 +34,7 @@
   color: var(--on-theme);
 }
 .ui-options--multiple .ui-options__box {
-  border-radius: 4px;
+  border-radius: 0;
 }
 .is-checked .ui-options__box {
   background: var(--theme);

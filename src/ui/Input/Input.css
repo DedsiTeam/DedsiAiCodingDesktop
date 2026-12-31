@@ -4,15 +4,15 @@
   gap: 8px;
   min-height: 36px;
   padding: 3px 4px 3px 11px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.42);
-  border: 1px solid rgba(255, 255, 255, 0.66);
+  border-radius: 0;
+  background: var(--white);
+  border: 1px solid var(--line);
   color: var(--g500);
   transition: border-color 0.15s;
 }
 .ui-input:focus-within {
-  border-color: var(--theme-line);
-  background: rgba(255, 255, 255, 0.72);
+  border-color: var(--theme);
+  background: var(--white);
 }
 .ui-input--dashed {
   border-style: dashed;
@@ -21,7 +21,7 @@
 .ui-input--sm {
   min-height: 28px;
   padding: 0 8px;
-  border-radius: 8px;
+  border-radius: 0;
   font-size: 12.5px;
 }
 .ui-input > svg {

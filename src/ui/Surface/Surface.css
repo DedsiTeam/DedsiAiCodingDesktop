@@ -4,20 +4,17 @@
 .ui-surface--glass,
 .ui-surface--card,
 .ui-surface--subtle {
-  border: 1px solid rgba(255, 255, 255, 0.62);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--line);
+  border-radius: 0;
 }
 .ui-surface--glass {
-  background: var(--glass-fill);
-  border-radius: var(--radius);
-  outline: 0.5px solid rgba(255, 255, 255, 0.55);
+  background: var(--white);
+  border-color: var(--hair);
 }
 .ui-surface--card {
-  background: var(--glass-fill-strong);
-  border-radius: 14px;
+  background: var(--white);
 }
 .ui-surface--subtle {
-  background: rgba(255, 255, 255, 0.34);
-  border-radius: 10px;
+  background: var(--g50);
+  border-color: var(--hair);
 }

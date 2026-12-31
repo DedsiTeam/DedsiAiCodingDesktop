@@ -5,17 +5,15 @@
   gap: 6px;
   height: 32px;
   padding: 0 14px;
-  border-radius: 11px;
+  border-radius: 0;
   font-weight: 550;
   white-space: nowrap;
-  transition: background 0.15s, color 0.15s, transform 0.15s;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
 }
 .ui-btn,
 :is(.topbar-actions, .topbar-center) .ui-icon-btn {
-  background: rgba(255, 255, 255, 0.46);
-  border: 1px solid rgba(255, 255, 255, 0.7);
-  -webkit-backdrop-filter: blur(18px) saturate(160%);
-  backdrop-filter: blur(18px) saturate(160%);
+  background: var(--white);
+  border: 1px solid var(--line);
 }
 .ui-btn > svg {
   flex: none;
@@ -26,18 +24,20 @@
 }
 .ui-btn:hover:not(:disabled),
 :is(.topbar-actions, .topbar-center) .ui-icon-btn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.72);
+  background: var(--g50);
+  border-color: var(--g300);
 }
 .ui-btn:active:not(:disabled) {
-  transform: scale(0.98);
+  background: var(--g100);
 }
 .ui-btn--primary {
   background: var(--theme);
   color: var(--white);
-  border-color: rgba(255, 255, 255, 0.18);
+  border-color: var(--theme);
 }
 .ui-btn--primary:hover:not(:disabled) {
   background: var(--theme-hover);
+  border-color: var(--theme-hover);
 }
 .ui-btn--ghost {
   background: transparent;
@@ -47,12 +47,13 @@
 .ui-btn--ghost:hover:not(:disabled),
 .ui-btn--ghost[aria-expanded="true"] {
   background: var(--hover);
+  border-color: transparent;
   color: var(--theme);
 }
 .ui-btn--sm {
   height: 28px;
   padding: 0 10px;
-  border-radius: 9px;
+  border-radius: 0;
   font-size: 12px;
 }
 .ui-btn--ghost.ui-btn--sm {
@@ -72,19 +73,19 @@
   flex: none;
   width: 28px;
   height: 28px;
-  border-radius: 9px;
+  border-radius: 0;
   color: var(--g600);
-  transition: background 0.15s, color 0.15s, opacity 0.15s, transform 0.15s;
+  transition: background 0.15s, color 0.15s, opacity 0.15s;
 }
 .ui-icon-btn:hover:not(:disabled),
 .ui-icon-btn.is-active {
-  background: rgba(255, 255, 255, 0.55);
+  background: var(--hover);
   color: var(--theme);
 }
 .ui-icon-btn--sm {
   width: 22px;
   height: 22px;
-  border-radius: 7px;
+  border-radius: 0;
   color: var(--g500);
 }
 .ui-icon-btn--xs {
@@ -92,7 +93,7 @@
   height: 17px;
 }
 .ui-icon-btn--round {
-  border-radius: 50%;
+  border-radius: 0;
 }
 .ui-icon-btn--primary {
   background: var(--theme);
@@ -103,8 +104,8 @@
   color: var(--white);
 }
 .ui-icon-btn--primary:disabled {
-  opacity: 0.18;
+  opacity: 0.25;
 }
 .ui-icon-btn--primary:active:not(:disabled) {
-  transform: scale(0.94);
+  background: var(--theme-hover);
 }

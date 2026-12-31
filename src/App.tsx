@@ -46,9 +46,22 @@ export default function App() {
   }, [panes.length, ready]);
 
   const shownCount = panes.filter((pane) => !pane.hidden).length;
+  const soloPane = useRef<string | null>(null);
   useEffect(() => {
     rowRef.current?.scrollTo({ left: 0, top: 0 });
   }, [shownCount]);
+
+  useEffect(() => {
+    if (!ready) return;
+    if (shownCount !== 1) {
+      soloPane.current = null;
+      return;
+    }
+    const only = panes.find((pane) => !pane.hidden);
+    if (!only || soloPane.current === only.id) return;
+    soloPane.current = only.id;
+    if (useStore.getState().maximized !== only.id) useStore.setState({ maximized: only.id });
+  }, [ready, shownCount, panes]);
 
   useEffect(() => {
     const slidingIn = gitOpen && !gitEntered;

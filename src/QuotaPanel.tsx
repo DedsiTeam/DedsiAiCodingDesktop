@@ -12,6 +12,10 @@ const ACCENT: Record<AgentId, string> = {
   codex: "#10a37f",
 };
 
+const QUOTA_TITLE: Partial<Record<AgentId, string>> = {
+  codex: "ChatGPT",
+};
+
 const levelColor = (left: number, accent: string) => (left <= 15 ? "#e5484d" : left <= 40 ? "#f59e0b" : accent);
 
 interface Entry {
@@ -32,24 +36,27 @@ function resetText(at: number | null) {
 function QuotaSection({ agent, entry }: { agent: Agent; entry?: Entry }) {
   const q = entry?.data;
   const accent = ACCENT[agent.id];
+  const title = QUOTA_TITLE[agent.id] ?? agent.name;
   return (
     <section
       className="quota-section"
-      aria-label={agent.name}
+      aria-label={title}
       style={{ "--accent": accent } as CSSProperties}
     >
       <div className="quota-identity">
-        <div className="quota-head">
-          <strong>{agent.name}</strong>
-          <span className="quota-expiry" title={q?.expiresAt ? new Date(q.expiresAt).toLocaleString() : undefined}>
-            {q?.expiresAt ? `到期 ${new Date(q.expiresAt).toLocaleDateString("zh-CN")}` : ""}
-          </span>
-          <div className="quota-plan">
-            {entry?.loading && <Indicator variant="loading" label="加载中" />}
-            {q?.plan && <Badge color={accent}>{q.plan}</Badge>}
+        <div className="quota-identity-main">
+          <div className="quota-head">
+            <strong>{title}</strong>
+            <span className="quota-expiry" title={q?.expiresAt ? new Date(q.expiresAt).toLocaleString() : undefined}>
+              {q?.expiresAt ? `到期 ${new Date(q.expiresAt).toLocaleDateString("zh-CN")}` : ""}
+            </span>
           </div>
+          {q && <div className="quota-account" title={q.account ?? undefined}>{q.account || "\u00a0"}</div>}
         </div>
-        {q && <div className="quota-account" title={q.account ?? undefined}>{q.account || "\u00a0"}</div>}
+        <div className="quota-plan">
+          {entry?.loading && <Indicator variant="loading" label="加载中" />}
+          {q?.plan && <Badge color={accent}>{q.plan}</Badge>}
+        </div>
       </div>
 
       {!q ? (
@@ -74,7 +81,7 @@ function QuotaSection({ agent, entry }: { agent: Agent; entry?: Entry }) {
                           <span>{w.label}</span>
                           <strong style={{ color: `color-mix(in srgb, ${color} 85%, black)` }}>剩余 {left}%</strong>
                         </div>
-                        <Progress value={left} color={color} label={`${agent.name} ${w.label}剩余额度`} />
+                        <Progress value={left} color={color} label={`${title} ${w.label}剩余额度`} />
                         <span
                           className="quota-reset"
                           title={w.resetsAt ? new Date(w.resetsAt).toLocaleString() : undefined}

@@ -261,6 +261,12 @@ export function Composer({ session, paneId, onSend }: { paneId: string; session:
     void runCommand(command.name, "");
   };
 
+  const insertPrompt = (prompt: string) => {
+    const next = text ? `${text}\n\n${prompt}` : prompt;
+    setText(next);
+    focusCaret(next.length);
+  };
+
   const focusCaret = (pos: number) => {
     requestAnimationFrame(() => {
       const el = wrapRef.current?.querySelector("textarea");
@@ -327,15 +333,7 @@ export function Composer({ session, paneId, onSend }: { paneId: string; session:
         addFiles(e.dataTransfer.files);
       }}
     >
-      <Surface
-        className="composer"
-        onPointerMove={({ currentTarget, clientX, clientY, pointerType }) => {
-          if (pointerType !== "mouse") return;
-          const rect = currentTarget.getBoundingClientRect();
-          currentTarget.style.setProperty("--glint", `${clientX - rect.left}px ${clientY - rect.top}px`);
-        }}
-        onPointerLeave={({ currentTarget }) => currentTarget.style.removeProperty("--glint")}
-      >
+      <Surface className="composer">
         {queued.length > 0 && (
           <div className="queued">
             <div className="queued-label">排队中</div>
@@ -555,7 +553,7 @@ export function Composer({ session, paneId, onSend }: { paneId: string; session:
               onChange={(permission) => void setPermission(session.id, permission)}
             />
           )}
-          <PromptPicker session={session} onSend={onSend} />
+          <PromptPicker session={session} onInsert={insertPrompt} />
           <div className="spacer" />
           {session.loaded && !session.remoteId && session.status === "idle" && (
             <DraftWorktree paneId={paneId} session={session} busy={switchingTree} setBusy={setSwitchingTree} />

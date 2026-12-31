@@ -4,22 +4,22 @@
   --on-theme: #1c1c1e;
   --theme-hover: #f06000;
   --theme-line: rgba(255, 103, 0, 0.42);
+  --bg: #f5f5f5;
   --white: #ffffff;
-  --g50: #f7f7f8;
-  --g100: #efeff1;
-  --g200: #e3e3e6;
-  --g300: #cfcfd4;
-  --g400: #a6a6ad;
-  --g500: #6e6e73;
-  --g600: #3a3a3c;
-  --g700: #1c1c1e;
-  --line: rgba(255, 255, 255, 0.72);
-  --hair: rgba(255, 255, 255, 0.46);
-  --hover: rgba(255, 255, 255, 0.42);
-  --radius: 14px;
-  --glass-blur: blur(44px) saturate(210%);
-  --glass-fill: linear-gradient(165deg, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.18) 48%, rgba(255, 255, 255, 0.28));
-  --glass-fill-strong: linear-gradient(180deg, rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0.46));
+  --g50: #fafafa;
+  --g100: #f5f5f5;
+  --g200: #e0e0e0;
+  --g300: #d0d0d0;
+  --g400: #b0b0b0;
+  --g500: #757575;
+  --g600: #424242;
+  --g700: #333333;
+  --line: #e0e0e0;
+  --hair: #eeeeee;
+  --hover: #f5f5f5;
+  --radius: 0px;
+  --shadow-card: 0 2px 10px rgba(0, 0, 0, 0.04);
+  --shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.12);
   --mono: "Cascadia Code", Consolas, monospace;
   font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
   font-size: 13px;
@@ -37,7 +37,7 @@ body,
   margin: 0;
   height: 100%;
   overflow: hidden;
-  background: #e7eef6;
+  background: var(--bg);
 }
 
 button,
