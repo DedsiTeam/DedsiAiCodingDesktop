@@ -42,9 +42,7 @@ pub fn setup(app: &App) -> tauri::Result<()> {
                 show_main(tray.app_handle());
             }
         });
-    if let Some(icon) = app.default_window_icon() {
-        tray = tray.icon(icon.clone());
-    }
+    tray = tray.icon(tauri::include_image!("icons/tray.png"));
     tray.build(app)?;
     Ok(())
 }
