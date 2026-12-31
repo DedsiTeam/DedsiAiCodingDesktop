@@ -612,6 +612,10 @@ body:has(.hidden-panes) .ui-toast {
 .msg-copy {
   margin-left: -4px;
 }
+.msg-copy-user {
+  margin-left: 0;
+  margin-right: -4px;
+}
 
 .msg-assistant.streaming > :last-child:not(ul, ol, pre)::after,
 .msg-assistant.streaming > :is(ul, ol):last-child > li:last-child::after {

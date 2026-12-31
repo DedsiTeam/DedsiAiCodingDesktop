@@ -92,6 +92,7 @@ export const ChatItemView = memo(function ChatItemView({ item, sessionId }: { it
               </Markdown>
             </div>
           )}
+          {item.text.trim() && <CopyButton className="msg-copy msg-copy-user" label="复制消息" text={item.text} />}
         </div>
       );
     case "generatedImage":
