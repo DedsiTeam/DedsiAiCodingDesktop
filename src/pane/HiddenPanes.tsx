@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Eye, EyeOff, X } from "lucide-react";
+import { PanelBottomClose, PanelBottomOpen, X } from "lucide-react";
 import { AGENTS, projectName } from "../agents";
 import { STATUS_LABEL, StatusDot } from "../components/Agent";
 import { useStore } from "../store";
@@ -51,7 +51,7 @@ export function HiddenPanes() {
                 aria-label={`打开面板：${detail}`}
                 onClick={() => reveal(p.id)}
               >
-                {status ? <StatusDot status={status} /> : <Eye size={13} />}
+                {status && <StatusDot status={status} />}
                 <span>{name}</span>
                 {status && <span className="hidden-panes__status">{STATUS_LABEL[status]}</span>}
               </button>
@@ -70,14 +70,14 @@ export function HiddenPanes() {
           label="全部收起"
           size="sm"
           disabled={visibleCount === 0}
-          icon={<EyeOff size={15} />}
+          icon={<PanelBottomClose size={15} />}
           onClick={() => useStore.getState().hidePanes()}
         />
         <IconButton
           label="全部打开"
           size="sm"
           disabled={hidden.length === 0}
-          icon={<Eye size={15} />}
+          icon={<PanelBottomOpen size={15} />}
           onClick={() => useStore.getState().showPanes()}
         />
       </div>

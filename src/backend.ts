@@ -60,6 +60,7 @@ export interface GitRepoStatus {
   cwd: string;
   ok: boolean;
   error: string | null;
+  unmanaged: boolean;
   branch: string;
   detached: boolean;
   upstream: string | null;

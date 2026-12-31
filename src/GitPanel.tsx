@@ -117,6 +117,11 @@ export function GitWorkspace({
   const targets = useMemo(() => targetsOf(projects, panes), [projects, panes]);
   const [selected, setSelected] = useState<string | null>(null);
   const [statuses, setStatuses] = useState<Record<string, GitRepoStatus>>({});
+  const [listed, setListed] = useState(false);
+  const visible = useMemo(
+    () => (listed ? targets.filter((item) => !statuses[repoKey(item.project.path, item.cwd)]?.unmanaged) : []),
+    [listed, targets, statuses],
+  );
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -138,7 +143,7 @@ export function GitWorkspace({
   const [remote, setRemote] = useState<GitRemote | null>(null);
   const [discard, setDiscard] = useState<{ paths: string[]; staged: boolean; label: string } | null>(null);
 
-  const target = targets.find((item) => repoKey(item.project.path, item.cwd) === selected) ?? targets[0] ?? null;
+  const target = visible.find((item) => repoKey(item.project.path, item.cwd) === selected) ?? visible[0] ?? null;
   const key = target ? repoKey(target.project.path, target.cwd) : "";
   const status = key ? statuses[key] : undefined;
 
@@ -148,6 +153,7 @@ export function GitWorkspace({
     try {
       const list = await backend.gitOverview(targets.map((item) => ({ project: item.project.path, cwd: item.cwd })));
       setStatuses(Object.fromEntries(list.map((item) => [repoKey(item.project, item.cwd), item])));
+      setListed(true);
     } catch (reason) {
       setError(String(reason));
     } finally {
@@ -156,12 +162,20 @@ export function GitWorkspace({
   }, [targets]);
 
   useEffect(() => {
+    setListed(false);
     void refresh();
   }, [refresh]);
 
   useEffect(() => {
-    if (!selected && targets[0]) setSelected(repoKey(targets[0].project.path, targets[0].cwd));
-  }, [selected, targets]);
+    if (!listed) return;
+    if (visible.length === 0) {
+      if (selected) setSelected(null);
+      return;
+    }
+    if (!selected || !visible.some((item) => repoKey(item.project.path, item.cwd) === selected)) {
+      setSelected(repoKey(visible[0].project.path, visible[0].cwd));
+    }
+  }, [listed, selected, visible]);
 
   const loadSide = useCallback(async () => {
     if (!target || !status?.ok) return;
@@ -286,8 +300,9 @@ export function GitWorkspace({
             onClick={() => void refresh()}
           />
         </div>
-        {targets.length === 0 && <p className="git-empty">还没有保存的项目</p>}
-        {targets.map((item) => {
+        {!listed && targets.length > 0 && <p className="git-empty">读取中…</p>}
+        {listed && visible.length === 0 && <p className="git-empty">{targets.length === 0 ? "还没有保存的项目" : "没有 Git 项目"}</p>}
+        {visible.map((item) => {
           const itemKey = repoKey(item.project.path, item.cwd);
           const itemStatus = statuses[itemKey];
           return (

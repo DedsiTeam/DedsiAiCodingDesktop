@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { ArrowLeftRight, EyeOff, FolderOpen, GitBranch, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, Plus, SquareTerminal, X } from "lucide-react";
+import { FolderOpen, GitBranch, Maximize2, Minimize2, PanelBottomClose, PanelLeftClose, PanelLeftOpen, SquareTerminal, X } from "lucide-react";
 import { Chat } from "../chat/Chat";
 import { STATUS_LABEL, StatusDot } from "../components/Agent";
 import { AGENTS, projectName } from "../agents";
@@ -29,17 +29,16 @@ export function PaneView({
 }) {
   const session = useStore((s) => (pane.sessionId ? s.sessions[pane.sessionId] : undefined));
   const maximized = useStore((s) => s.maximized === pane.id);
-  const { closePane, hidePane, updatePane, toggleMaximize, newSession, setError } = useStore.getState();
+  const { closePane, hidePane, updatePane, toggleMaximize, setError } = useStore.getState();
   const dock = useDocks((state) => state[pane.id]);
   const liveCount = dock?.tabs.filter((t) => t.status !== "exited").length ?? 0;
   const [closing, setClosing] = useState(false);
-  const [switching, setSwitching] = useState(false);
 
   const cwd = paneCwd(pane);
   const treeName = pane.worktreePath && projectName(cwd);
   const prefix = pane.projectPath && projectName(pane.projectPath) + "--";
   const bound = pane.agent && pane.projectPath;
-  const showSetup = !bound || switching;
+  const showSetup = !bound;
 
   return (
     <Surface
@@ -94,7 +93,7 @@ export function PaneView({
         )}
 
         <div className="pane-actions">
-          {bound && !switching && (
+          {bound && (
             <IconButton
               label={dock?.open ? "收起终端" : "打开终端"}
               title={`终端 (Ctrl + 反引号)${liveCount ? " · " + liveCount + " 个运行中" : ""}`}
@@ -112,18 +111,7 @@ export function PaneView({
               onClick={() => void backend.openPath(cwd).catch((e) => setError(String(e)))}
             />
           )}
-          {bound && <IconButton label="隐藏面板" icon={<EyeOff size={14} />} onClick={() => hidePane(pane.id)} />}
-          {bound && !pane.sidebarOpen && (
-            <IconButton label="新建会话" icon={<Plus size={15} />} onClick={() => newSession(pane.id)} />
-          )}
-          {bound && (
-            <IconButton
-              label="切换 Agent、项目或工作目录"
-              icon={<ArrowLeftRight size={14} />}
-              active={switching}
-              onClick={() => setSwitching((v) => !v)}
-            />
-          )}
+          {bound && <IconButton label="隐藏面板" icon={<PanelBottomClose size={14} />} onClick={() => hidePane(pane.id)} />}
           <IconButton
             label={maximized ? "退出全屏" : "全屏"}
             title={maximized ? "退出全屏 (Esc)" : "全屏"}
@@ -139,7 +127,7 @@ export function PaneView({
         此面板有 {liveCount} 个终端正在运行。关闭会结束其中的进程，隐藏面板可以保留它们。
       </ConfirmDialog>
       {showSetup ? (
-        <PaneSetup pane={pane} onDone={() => setSwitching(false)} onCancel={bound ? () => setSwitching(false) : undefined} />
+        <PaneSetup pane={pane} onDone={() => {}} />
       ) : session ? (
         <div className="pane-body">
           {pane.sidebarOpen && <SessionList pane={pane} />}

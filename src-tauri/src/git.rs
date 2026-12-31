@@ -42,6 +42,7 @@ pub struct RepoStatus {
     pub cwd: String,
     pub ok: bool,
     pub error: Option<String>,
+    pub unmanaged: bool,
     pub branch: String,
     pub detached: bool,
     pub upstream: Option<String>,
@@ -197,6 +198,7 @@ async fn read_status(project: &str, cwd: &str) -> Result<RepoStatus, String> {
         cwd: cwd.to_string(),
         ok: true,
         error: None,
+        unmanaged: false,
         branch,
         detached,
         upstream,
@@ -214,6 +216,7 @@ fn failed(project: &str, cwd: &str, error: String) -> RepoStatus {
         cwd: cwd.to_string(),
         ok: false,
         error: Some(error),
+        unmanaged: false,
         branch: String::new(),
         detached: false,
         upstream: None,
@@ -225,14 +228,43 @@ fn failed(project: &str, cwd: &str, error: String) -> RepoStatus {
     }
 }
 
+fn inside_git(cwd: &str) -> bool {
+    let Ok(path) = canon(cwd) else { return false };
+    let mut current = path;
+    loop {
+        if current.join(".git").exists() {
+            return true;
+        }
+        if !current.pop() {
+            return false;
+        }
+    }
+}
+
+fn unmanaged(project: &str, cwd: &str) -> RepoStatus {
+    let mut status = failed(project, cwd, String::new());
+    status.error = None;
+    status.unmanaged = true;
+    status
+}
+
+fn saved_project(allowed: &[String], project: &str) -> bool {
+    let Ok(project_path) = canon(project) else { return false };
+    allowed.iter().any(|path| canon(path).ok().as_ref() == Some(&project_path))
+}
+
 pub async fn overview(allowed: &[String], repos: Vec<RepoRef>) -> Vec<RepoStatus> {
     let mut out = Vec::new();
     for repo in repos {
         match ensure_cwd(allowed, &repo.project, &repo.cwd).await {
+            Ok(()) if !inside_git(&repo.cwd) => out.push(unmanaged(&repo.project, &repo.cwd)),
             Ok(()) => match read_status(&repo.project, &repo.cwd).await {
                 Ok(status) => out.push(status),
                 Err(error) => out.push(failed(&repo.project, &repo.cwd, error)),
             },
+            Err(_) if saved_project(allowed, &repo.project) && canon(&repo.cwd).is_ok() && !inside_git(&repo.cwd) => {
+                out.push(unmanaged(&repo.project, &repo.cwd));
+            }
             Err(error) => out.push(failed(&repo.project, &repo.cwd, error)),
         }
     }
@@ -647,5 +679,26 @@ mod tests {
         let commits = history(&allowed, &path, &path).await.unwrap();
         assert_eq!(commits[0].subject, "init");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn overview_marks_a_plain_folder_unmanaged() {
+        let dir = std::env::temp_dir().join(format!("dedsi-git-{}-plain", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.to_string_lossy().to_string();
+        let allowed = vec![path.clone()];
+        let plain = overview(&allowed, vec![RepoRef { project: path.clone(), cwd: path.clone() }]).await;
+        assert!(plain[0].unmanaged);
+        assert!(!plain[0].ok);
+        assert!(plain[0].error.is_none());
+
+        let repo = init_repo("managed").await;
+        let repo_path = repo.to_string_lossy().to_string();
+        let managed = overview(&[repo_path.clone()], vec![RepoRef { project: repo_path.clone(), cwd: repo_path }]).await;
+        assert!(!managed[0].unmanaged);
+        assert!(managed[0].ok);
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&repo);
     }
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { Eye, Plus } from "lucide-react";
+import { PanelBottomOpen, Plus } from "lucide-react";
 import { StatusDot } from "./components/Agent";
 import { RailIcon } from "./components/RailIcon";
 import { SettingsPanel } from "./SettingsPanel";
@@ -252,9 +252,12 @@ export default function App() {
                 title={`${panes.length} 个面板已隐藏`}
                 description="隐藏的面板会继续运行，可以随时重新打开。"
               >
-                <Button variant="primary" icon={<Eye size={15} />} onClick={() => showPanes()}>
-                  {panes.length > 1 ? "全部打开" : "打开面板"}
-                </Button>
+                <div className="empty-actions">
+                  <Button onClick={addPane}>新建面板</Button>
+                  <Button variant="primary" icon={<PanelBottomOpen size={15} />} onClick={() => showPanes()}>
+                    {panes.length > 1 ? "全部打开" : "打开面板"}
+                  </Button>
+                </div>
               </EmptyState>
             </Surface>
           </div>
