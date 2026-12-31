@@ -149,6 +149,12 @@
 .quota-section .ui-progress {
   background: color-mix(in srgb, var(--accent) 12%, var(--white));
 }
+.quota-identity {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
 .quota-head {
   min-height: 24px;
   display: grid;
@@ -170,7 +176,6 @@
   color: var(--g500);
 }
 .quota-account {
-  margin-top: -8px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -238,6 +243,52 @@
 }
 .quota-error {
   color: var(--theme-text);
+}
+
+.prompt-empty {
+  margin: 0;
+  color: var(--g500);
+}
+.prompt-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+}
+.prompt-card {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--g200);
+  background: var(--white);
+}
+.prompt-card p {
+  margin: 0;
+  min-height: 4.8em;
+  color: var(--g700);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 6;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.prompt-card__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 2px;
+  margin-top: auto;
+}
+.prompt-dialog .ui-textarea,
+.ui-dialog .ui-textarea {
+  width: 100%;
+}
+.prompt-edit-hint {
+  margin: 8px 0 0;
+  color: var(--g500);
+  font-size: 12px;
 }
 
 /* Pane layout */
@@ -360,7 +411,14 @@
   align-items: center;
   gap: 10px;
   min-width: 0;
+  min-height: 40px;
   padding: 0 14px 12px;
+}
+.hidden-panes__actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
 }
 .hidden-panes__list {
   min-width: 0;
@@ -370,9 +428,47 @@
   margin: -3px;
   overflow-x: auto;
 }
-.hidden-panes .ui-btn {
+.hidden-pane {
   flex: none;
+  display: inline-flex;
+  align-items: center;
   max-width: 320px;
+  height: 28px;
+  padding: 0 2px 0 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  background: rgba(255, 255, 255, 0.46);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
+}
+.hidden-pane:hover {
+  background: rgba(255, 255, 255, 0.72);
+}
+.hidden-pane__open {
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 550;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.hidden-pane__open span:first-of-type {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hidden-pane .ui-icon-btn {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  color: var(--g500);
 }
 .hidden-panes__status {
   margin-left: 8px;

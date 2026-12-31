@@ -1,8 +1,10 @@
-import { Eye } from "lucide-react";
+import { useState } from "react";
+import { Eye, EyeOff, X } from "lucide-react";
 import { AGENTS, projectName } from "../agents";
 import { STATUS_LABEL, StatusDot } from "../components/Agent";
 import { useStore } from "../store";
-import { Button } from "../ui";
+import { useDocks } from "../terminal/state";
+import { ConfirmDialog, IconButton } from "../ui";
 
 const reveal = (id: string) => {
   useStore.getState().showPanes([id]);
@@ -11,17 +13,26 @@ const reveal = (id: string) => {
   });
 };
 
+const liveTerminals = (id: string) => useDocks.getState()[id]?.tabs.filter((tab) => tab.status !== "exited").length ?? 0;
+
 /** Bar of hidden panes; clicking one brings it back. */
 export function HiddenPanes() {
   const panes = useStore((s) => s.panes);
   const sessions = useStore((s) => s.sessions);
   const hiddenPanes = panes.filter((p) => p.hidden);
+  const visibleCount = panes.length - hiddenPanes.length;
+  const [closing, setClosing] = useState<string | null>(null);
   const isRunning = (pane: (typeof hiddenPanes)[number]) => {
     const session = pane.sessionId ? sessions[pane.sessionId] : undefined;
     return session?.status === "running";
   };
   const hidden = [...hiddenPanes.filter(isRunning), ...hiddenPanes.filter((pane) => !isRunning(pane))];
-  if (!hidden.length) return null;
+  const closingLive = closing ? liveTerminals(closing) : 0;
+
+  const requestClose = (id: string) => {
+    if (liveTerminals(id)) setClosing(id);
+    else useStore.getState().closePane(id);
+  };
 
   return (
     <nav className="hidden-panes" aria-label="已隐藏的面板">
@@ -32,25 +43,56 @@ export function HiddenPanes() {
           const name = p.agent && p.projectPath ? `${projectName(p.worktreePath || p.projectPath)} · ${AGENTS[p.agent].name}` : "新面板";
           const detail = [name, session?.title, status && STATUS_LABEL[status]].filter(Boolean).join(" · ");
           return (
-            <Button
-              key={p.id}
-              size="sm"
-              icon={status ? <StatusDot status={status} /> : <Eye size={13} />}
-              title={`打开面板：${detail}`}
-              aria-label={`打开面板：${detail}`}
-              onClick={() => reveal(p.id)}
-            >
-              {name}
-              {status && <span className="hidden-panes__status">{STATUS_LABEL[status]}</span>}
-            </Button>
+            <div className="hidden-pane" key={p.id}>
+              <button
+                type="button"
+                className="hidden-pane__open"
+                title={`打开面板：${detail}`}
+                aria-label={`打开面板：${detail}`}
+                onClick={() => reveal(p.id)}
+              >
+                {status ? <StatusDot status={status} /> : <Eye size={13} />}
+                <span>{name}</span>
+                {status && <span className="hidden-panes__status">{STATUS_LABEL[status]}</span>}
+              </button>
+              <IconButton
+                label={`关闭面板：${name}`}
+                size="sm"
+                icon={<X size={13} />}
+                onClick={() => requestClose(p.id)}
+              />
+            </div>
           );
         })}
       </div>
-      {hidden.length > 1 && hidden.length < panes.length && (
-        <Button size="sm" variant="ghost" onClick={() => useStore.getState().showPanes()}>
-          全部打开
-        </Button>
-      )}
+      <div className="hidden-panes__actions">
+        <IconButton
+          label="全部收起"
+          size="sm"
+          disabled={visibleCount === 0}
+          icon={<EyeOff size={15} />}
+          onClick={() => useStore.getState().hidePanes()}
+        />
+        <IconButton
+          label="全部打开"
+          size="sm"
+          disabled={hidden.length === 0}
+          icon={<Eye size={15} />}
+          onClick={() => useStore.getState().showPanes()}
+        />
+      </div>
+      <ConfirmDialog
+        open={!!closing}
+        title="关闭面板"
+        confirmLabel="结束终端并关闭"
+        onCancel={() => setClosing(null)}
+        onConfirm={() => {
+          if (closing) useStore.getState().closePane(closing);
+          setClosing(null);
+        }}
+      >
+        此面板有 {closingLive} 个终端正在运行。关闭会结束其中的进程。
+      </ConfirmDialog>
     </nav>
   );
 }

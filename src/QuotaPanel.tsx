@@ -38,17 +38,19 @@ function QuotaSection({ agent, entry }: { agent: Agent; entry?: Entry }) {
       aria-label={agent.name}
       style={{ "--accent": accent } as CSSProperties}
     >
-      <div className="quota-head">
-        <strong>{agent.name}</strong>
-        <span className="quota-expiry" title={q?.expiresAt ? new Date(q.expiresAt).toLocaleString() : undefined}>
-          {q?.expiresAt ? `到期 ${new Date(q.expiresAt).toLocaleDateString("zh-CN")}` : ""}
-        </span>
-        <div className="quota-plan">
-          {entry?.loading && <Indicator variant="loading" label="加载中" />}
-          {q?.plan && <Badge color={accent}>{q.plan}</Badge>}
+      <div className="quota-identity">
+        <div className="quota-head">
+          <strong>{agent.name}</strong>
+          <span className="quota-expiry" title={q?.expiresAt ? new Date(q.expiresAt).toLocaleString() : undefined}>
+            {q?.expiresAt ? `到期 ${new Date(q.expiresAt).toLocaleDateString("zh-CN")}` : ""}
+          </span>
+          <div className="quota-plan">
+            {entry?.loading && <Indicator variant="loading" label="加载中" />}
+            {q?.plan && <Badge color={accent}>{q.plan}</Badge>}
+          </div>
         </div>
+        {q && <div className="quota-account" title={q.account ?? undefined}>{q.account || "\u00a0"}</div>}
       </div>
-      {q && <div className="quota-account" title={q.account ?? undefined}>{q.account || "\u00a0"}</div>}
 
       {!q ? (
         <div className="quota-hint">{entry?.loading ? "正在获取订阅和额度…" : "点击同步额度"}</div>

@@ -10,6 +10,7 @@ import {
   type InteractionReply,
   type LayoutMode,
   type Pane,
+  type Prompt,
   type Project,
   type Session,
   type SessionConfig,
@@ -18,6 +19,7 @@ import {
 interface Workspace {
   layout: LayoutMode;
   panes: Pane[];
+  prompts?: Prompt[];
 }
 
 interface State {
@@ -30,14 +32,19 @@ interface State {
   projects: Project[];
   maximized: string | null;
   layout: LayoutMode;
+  prompts: Prompt[];
 
   init: () => Promise<void>;
+  addPrompt: (text: string) => void;
+  updatePrompt: (id: string, text: string) => void;
+  removePrompt: (id: string) => void;
   setError: (error: string | null) => void;
   setLayout: (layout: LayoutMode) => void;
   addPane: () => void;
   closePane: (id: string) => void;
   hidePane: (id: string) => void;
-  /** Shows the given hidden panes, or all of them when no ids are passed. */
+  hidePanes: () => void;
+  /** Shows the given hidden panes, or as many as fit when no ids are passed. At most 4 panes stay visible. */
   showPanes: (ids?: string[]) => void;
   updatePane: (id: string, patch: Partial<Pane>) => void;
   movePane: (id: string, toIndex: number) => void;
@@ -99,8 +106,37 @@ const samePath = (a: string, b: string) =>
 
 export const paneCwd = (pane: Pane) => pane.worktreePath || pane.projectPath || "";
 
+const MAX_VISIBLE_PANES = 4;
+
 const normalizeLayout = (value: unknown): LayoutMode =>
   value === "one" || value === "two" || value === "three" || value === "four" || value === "grid" ? value : "two";
+
+function normalizePrompts(value: unknown): Prompt[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+    const record = item as { id?: unknown; text?: unknown };
+    const text = typeof record.text === "string" ? record.text.trim() : "";
+    if (!text) return [];
+    const id = typeof record.id === "string" && record.id ? record.id : uid("prompt");
+    return [{ id, text }];
+  });
+}
+
+function capVisiblePanes(panes: Pane[], prefer: Set<string> = new Set()): Pane[] {
+  const visible = panes.filter((pane) => !pane.hidden);
+  if (visible.length <= MAX_VISIBLE_PANES) return panes;
+  const drop = new Set<string>();
+  for (const pane of visible) {
+    if (visible.length - drop.size <= MAX_VISIBLE_PANES) break;
+    if (!prefer.has(pane.id)) drop.add(pane.id);
+  }
+  for (const pane of visible) {
+    if (visible.length - drop.size <= MAX_VISIBLE_PANES) break;
+    drop.add(pane.id);
+  }
+  return panes.map((pane) => (drop.has(pane.id) ? { ...pane, hidden: true } : pane));
+}
 
 export function sessionsFor(sessions: Record<string, Session>, agent: AgentId, projectPath: string, cwd = projectPath) {
   return Object.values(sessions)
@@ -366,6 +402,7 @@ export const useStore = create<State>((set, get) => {
     projects: [],
     maximized: null,
     layout: "two",
+    prompts: [],
 
     init: async () => {
       try {
@@ -390,22 +427,24 @@ export const useStore = create<State>((set, get) => {
           available: boot.available,
           projects: boot.projects,
           layout: normalizeLayout(ws.layout),
-          panes: panes.map((p) => ({
+          prompts: normalizePrompts(ws.prompts),
+          panes: capVisiblePanes(panes.map((p) => ({
             ...p,
             sessionId: null,
             sidebarOpen: false,
-          })),
+          }))),
         });
 
         let saveTimer: ReturnType<typeof setTimeout> | undefined;
         let lastSaved = "";
         useStore.subscribe((st, prev) => {
-          if (st.panes === prev.panes && st.layout === prev.layout && st.sessions === prev.sessions) return;
+          if (st.panes === prev.panes && st.layout === prev.layout && st.sessions === prev.sessions && st.prompts === prev.prompts) return;
           clearTimeout(saveTimer);
           saveTimer = setTimeout(() => {
             const cur = get();
             const workspace: Workspace = {
               layout: cur.layout,
+              prompts: cur.prompts,
               panes: cur.panes.map((p) => ({
                 ...p,
                 sessionId: restoring.has(p.id)
@@ -453,20 +492,40 @@ export const useStore = create<State>((set, get) => {
     setError: (error) => set({ error }),
     setLayout: (layout) => set({ layout, maximized: null }),
 
+    addPrompt: (text) => {
+      const next = text.trim();
+      if (!next) return;
+      set((st) => ({ prompts: [...st.prompts, { id: uid("prompt"), text: next }] }));
+    },
+
+    updatePrompt: (id, text) => {
+      const next = text.trim();
+      if (!next) return;
+      set((st) => ({ prompts: st.prompts.map((prompt) => (prompt.id === id ? { ...prompt, text: next } : prompt)) }));
+    },
+
+    removePrompt: (id) => set((st) => ({ prompts: st.prompts.filter((prompt) => prompt.id !== id) })),
+
     addPane: () =>
-      set((st) => ({
-        panes: [
-          ...st.panes,
-          {
-            id: uid("p"),
-            agent: null,
-            projectPath: null,
-            sessionId: null,
-            sidebarOpen: false,
-          },
-        ],
-        maximized: null,
-      })),
+      set((st) => {
+        const visible = st.panes.filter((pane) => !pane.hidden);
+        const panes = visible.length >= MAX_VISIBLE_PANES
+          ? st.panes.map((pane) => (pane.id === visible[0].id ? { ...pane, hidden: true } : pane))
+          : st.panes;
+        return {
+          panes: [
+            ...panes,
+            {
+              id: uid("p"),
+              agent: null,
+              projectPath: null,
+              sessionId: null,
+              sidebarOpen: false,
+            },
+          ],
+          maximized: null,
+        };
+      }),
 
     closePane: (id) =>
       set((st) => ({
@@ -480,16 +539,33 @@ export const useStore = create<State>((set, get) => {
         maximized: st.maximized === id ? null : st.maximized,
       })),
 
-    showPanes: (ids) => {
-      const targets = get().panes.filter((p) => p.hidden && (!ids || ids.includes(p.id)));
-      if (!targets.length) return;
+    hidePanes: () =>
       set((st) => ({
-        panes: st.panes.map((p) => (targets.includes(p) ? { ...p, hidden: false } : p)),
+        panes: st.panes.map((pane) => (pane.hidden ? pane : { ...pane, hidden: true })),
         maximized: null,
-      }));
-      for (const p of targets) {
-        if (p.sessionId && get().sessions[p.sessionId]?.status === "done") {
-          patchSession(p.sessionId, () => ({ status: "idle" }));
+      })),
+
+    showPanes: (ids) => {
+      const before = get().panes;
+      let panes = before;
+      if (ids) {
+        const want = new Set(ids);
+        panes = before.map((pane) => (want.has(pane.id) && pane.hidden ? { ...pane, hidden: false } : pane));
+        panes = capVisiblePanes(panes, want);
+      } else {
+        let slots = MAX_VISIBLE_PANES - panes.filter((pane) => !pane.hidden).length;
+        panes = panes.map((pane) => {
+          if (!pane.hidden || slots <= 0) return pane;
+          slots -= 1;
+          return { ...pane, hidden: false };
+        });
+      }
+      const targets = panes.filter((pane) => !pane.hidden && before.some((prev) => prev.id === pane.id && prev.hidden));
+      if (!targets.length) return;
+      set({ panes, maximized: null });
+      for (const pane of targets) {
+        if (pane.sessionId && get().sessions[pane.sessionId]?.status === "done") {
+          patchSession(pane.sessionId, () => ({ status: "idle" }));
         }
       }
     },
@@ -619,7 +695,7 @@ export const useStore = create<State>((set, get) => {
         });
       }
       set({ maximized: null });
-      if (pane.hidden) get().updatePane(pane.id, { hidden: false });
+      if (pane.hidden) get().showPanes([pane.id]);
       get().openSession(pane.id, sessionId);
     },
 

@@ -6,6 +6,7 @@ import { composerDrafts as drafts, useStore } from "../store";
 import type { Choice, Session } from "../types";
 import { IconButton, PreviewImage, Select, Surface, Textarea } from "../ui";
 import { DraftWorktree } from "./DraftWorktree";
+import { PromptPicker } from "./PromptPicker";
 import { applyMention, mentionParts, parseMention } from "./mention";
 import {
   agentCommand,
@@ -554,6 +555,7 @@ export function Composer({ session, paneId, onSend }: { paneId: string; session:
               onChange={(permission) => void setPermission(session.id, permission)}
             />
           )}
+          <PromptPicker session={session} onSend={onSend} />
           <div className="spacer" />
           {session.loaded && !session.remoteId && session.status === "idle" && (
             <DraftWorktree paneId={paneId} session={session} busy={switchingTree} setBusy={setSwitchingTree} />

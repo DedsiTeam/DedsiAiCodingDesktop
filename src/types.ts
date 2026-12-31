@@ -177,6 +177,11 @@ export interface Quota {
 
 export type LayoutMode = "one" | "two" | "three" | "four" | "grid";
 
+export interface Prompt {
+  id: string;
+  text: string;
+}
+
 export interface Pane {
   id: string;
   agent: AgentId | null;

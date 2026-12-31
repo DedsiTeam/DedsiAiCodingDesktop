@@ -53,8 +53,10 @@
   gap: 2px;
 }
 .ui-dropdown__text > * {
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .ui-dropdown__text small {
   font-size: 11px;

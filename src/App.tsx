@@ -2,11 +2,11 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } f
 import { Eye, Plus } from "lucide-react";
 import { StatusDot } from "./components/Agent";
 import { RailIcon } from "./components/RailIcon";
-import { LayoutMenu } from "./LayoutMenu";
 import { SettingsPanel } from "./SettingsPanel";
 import logo from "./assets/logo.png";
 import { HiddenPanes } from "./pane/HiddenPanes";
 import { PaneView } from "./pane/PaneView";
+import { PromptPanel } from "./PromptPanel";
 import { QuotaPanel } from "./QuotaPanel";
 import { GitRailButton, GitWorkspace } from "./GitPanel";
 import { paneCwd, useStore } from "./store";
@@ -23,8 +23,7 @@ export default function App() {
   const panes = useStore((s) => s.panes);
   const sessions = useStore((s) => s.sessions);
   const maximized = useStore((s) => s.maximized);
-  const layout = useStore((s) => s.layout);
-  const { addPane, showPanes, movePane, focusSession, setLayout } = useStore.getState();
+  const { addPane, showPanes, movePane, focusSession } = useStore.getState();
 
   const rowRef = useRef<HTMLDivElement>(null);
   const [dragging, setDragging] = useState<string | null>(null);
@@ -46,9 +45,10 @@ export default function App() {
     prevCount.current = panes.length;
   }, [panes.length, ready]);
 
+  const shownCount = panes.filter((pane) => !pane.hidden).length;
   useEffect(() => {
     rowRef.current?.scrollTo({ left: 0, top: 0 });
-  }, [layout]);
+  }, [shownCount]);
 
   useEffect(() => {
     const slidingIn = gitOpen && !gitEntered;
@@ -159,7 +159,7 @@ export default function App() {
 
   const shown = panes.filter((p) => !p.hidden);
   const visible = maximized ? shown.filter((p) => p.id === maximized) : shown;
-  const mode = maximized ? "single" : layout;
+  const mode = maximized ? "single" : shownCount >= 4 ? "grid" : shownCount === 3 ? "three" : shownCount === 2 ? "two" : "one";
 
   return (
     <div className={cx("app", maximized && "is-fullscreen", dragging && "is-dragging")}>
@@ -170,7 +170,6 @@ export default function App() {
         </div>
         <div className="topbar-actions" role="group" aria-label="面板工具">
           <IconButton label="新建面板" icon={<RailIcon name="plus" />} onClick={addPane} />
-          <LayoutMenu layout={layout} onChange={setLayout} />
           <div className="topbar-center">
             <QuotaPanel />
           </div>
@@ -189,6 +188,7 @@ export default function App() {
               setGitOpen(true);
             }}
           />
+          <PromptPanel />
         </div>
         <div className="topbar-status">
           {running.length > 0 && (
@@ -272,7 +272,7 @@ export default function App() {
             ))}
           </main>
         )}
-        {ready && !maximized && <HiddenPanes />}
+        {ready && !maximized && panes.length > 0 && <HiddenPanes />}
       </div>
       <Toast message={error} onClose={closeError} />
     </div>

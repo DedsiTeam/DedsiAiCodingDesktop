@@ -125,6 +125,7 @@ export function GitWorkspace({
   const [preview, setPreview] = useState<{ title: string; text: string } | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [message, setMessage] = useState("");
+  const [syncReady, setSyncReady] = useState(false);
   const [branchName, setBranchName] = useState("");
   const [branchBase, setBranchBase] = useState("");
   const [creatingBranch, setCreatingBranch] = useState(false);
@@ -186,6 +187,7 @@ export function GitWorkspace({
     setDeleteTarget("");
     setConfirmDelete(false);
     setDeleteError(null);
+    setSyncReady(false);
   }, [key]);
 
   const run = async (action: () => Promise<GitRepoStatus>, nextRemote?: GitRemote) => {
@@ -507,8 +509,21 @@ export function GitWorkspace({
                 void run(async () => {
                   const next = await backend.gitCommit(target.project.path, target.cwd, message);
                   setMessage("");
+                  setSyncReady(true);
                   return next;
                 })
+              }
+            />
+            <IconButton
+              label={remote === "sync" ? REMOTE_BUSY.sync : "同步"}
+              disabled={locked || !syncReady}
+              aria-busy={remote === "sync"}
+              icon={<RefreshCw size={16} className={remote === "sync" ? "spinning" : undefined} />}
+              onClick={() =>
+                void run(async () => {
+                  await backend.gitPull(target.project.path, target.cwd);
+                  return backend.gitPush(target.project.path, target.cwd);
+                }, "sync")
               }
             />
           </footer>
