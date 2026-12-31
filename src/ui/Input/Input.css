@@ -1,5 +1,6 @@
 .ui-input {
   display: flex;
+  flex-direction: row;
   align-items: center;
   gap: 8px;
   min-height: 36px;
@@ -29,11 +30,13 @@
 }
 .ui-input input {
   flex: 1;
+  width: 100%;
   min-width: 0;
   border: 0;
   outline: 0;
   background: transparent;
   color: var(--g700);
+  text-align: left;
 }
 
 .ui-textarea {

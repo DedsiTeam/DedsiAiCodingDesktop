@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowUp, Brain, Cpu, ImagePlus, ShieldCheck, SlidersHorizontal, Square, Undo2, X } from "lucide-react";
+import { ArrowUp, Brain, Cpu, ImagePlus, ListTodo, ShieldCheck, SlidersHorizontal, Square, Undo2, X } from "lucide-react";
 import { AGENTS, sessionCwd } from "../agents";
-import { backend } from "../backend";
+import { backend, type TodoItemRecord } from "../backend";
 import { composerDrafts as drafts, useStore } from "../store";
+import { PRIORITY_LABEL, STATUS_LABEL, extractImages } from "../todos/types";
 import type { Choice, Session } from "../types";
 import { IconButton, PreviewImage, Select, Surface, Textarea } from "../ui";
 import { DraftWorktree } from "./DraftWorktree";
 import { PromptPicker } from "./PromptPicker";
+import { TodoPicker } from "./TodoPicker";
 import { applyMention, mentionParts, parseMention } from "./mention";
+import { buildTodoPayload, parseTodoMention, removeTodoMention, sortAndFilterTodos } from "./todoMention";
 import {
   agentCommand,
   choicesFor,
@@ -46,19 +49,23 @@ export function Composer({ session, paneId, onSend }: { paneId: string; session:
   const [switchingTree, setSwitchingTree] = useState(false);
   const [text, setText] = useState(() => drafts.get(session.id)?.text ?? "");
   const [images, setImages] = useState<string[]>(() => drafts.get(session.id)?.images ?? []);
+  const [attachedTodos, setAttachedTodos] = useState<TodoItemRecord[]>(() => drafts.get(session.id)?.todos ?? []);
   const [caret, setCaret] = useState(() => (drafts.get(session.id)?.text ?? "").length);
   const [active, setActive] = useState(0);
   const [dismissed, setDismissed] = useState(false);
   const [mentionDismissed, setMentionDismissed] = useState(false);
+  const [todoDismissed, setTodoDismissed] = useState(false);
   const [mentionFiles, setMentionFiles] = useState<string[]>([]);
+  const [mentionTodos, setMentionTodos] = useState<TodoItemRecord[]>([]);
   useEffect(() => {
-    if (text || images.length) drafts.set(session.id, { text, images });
+    if (text || images.length || attachedTodos.length) drafts.set(session.id, { text, images, todos: attachedTodos });
     else drafts.delete(session.id);
-  }, [session.id, text, images]);
+  }, [session.id, text, images, attachedTodos]);
   const fileRef = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const mentionSeq = useRef(0);
+  const todoSeq = useRef(0);
 
   useEffect(() => {
     const insert = (event: Event) => {
@@ -89,13 +96,13 @@ export function Composer({ session, paneId, onSend }: { paneId: string; session:
   };
 
   const busy = session.status === "running" || session.status === "waiting";
-  const hasDraft = text.trim().length > 0 || images.length > 0;
+  const hasDraft = text.trim().length > 0 || images.length > 0 || attachedTodos.length > 0;
   const canSubmit = session.loaded && hasDraft;
   const queued = session.queued ?? [];
   const canSendQueued = session.loaded && !busy && !hasDraft && queued.length > 0;
   const canSend = (canSubmit && !busy) || canSendQueued;
 
-  const slash = images.length ? null : parseSlash(text);
+  const slash = images.length || attachedTodos.length ? null : parseSlash(text);
   const commands = useMemo(() => commandList(session), [session]);
   const choiceMode = !!slash && slash.choosing && needsChoice(slash.name);
   const commandMatches = slash && !slash.choosing ? filterCommands(commands, slash.name) : [];
@@ -105,12 +112,17 @@ export function Composer({ session, paneId, onSend }: { paneId: string; session:
   const mention = menuOpen ? null : parseMention(text, caret);
   const mentionOpen = !!mention && !mentionDismissed && mentionFiles.length > 0;
   const mentionSize = mentionFiles.length;
+  const todoMention = menuOpen || mentionOpen ? null : parseTodoMention(text, caret);
+  const todoMentionOpen = !!todoMention && !todoDismissed && mentionTodos.length > 0;
+  const todoMentionSize = mentionTodos.length;
+  const attachedTodoIds = useMemo(() => new Set(attachedTodos.map((t) => t.id)), [attachedTodos]);
   const cwd = sessionCwd(session);
 
   useEffect(() => {
     setActive(0);
     setDismissed(false);
     setMentionDismissed(false);
+    setTodoDismissed(false);
   }, [text]);
 
   useEffect(() => {
@@ -137,9 +149,32 @@ export function Composer({ session, paneId, onSend }: { paneId: string; session:
   }, [cwd, mention?.query, mention?.start, mention?.end]);
 
   useEffect(() => {
+    if (!todoMention) {
+      todoSeq.current += 1;
+      setMentionTodos([]);
+      return;
+    }
+    const seq = ++todoSeq.current;
+    const timer = window.setTimeout(() => {
+      void backend
+        .todoList()
+        .then((list) => {
+          if (seq === todoSeq.current) setMentionTodos(sortAndFilterTodos(list, todoMention.query).slice(0, 20));
+        })
+        .catch(() => {
+          if (seq === todoSeq.current) setMentionTodos([]);
+        });
+    }, 60);
+    return () => {
+      window.clearTimeout(timer);
+      todoSeq.current += 1;
+    };
+  }, [todoMention?.query, todoMention?.start, todoMention?.end]);
+
+  useEffect(() => {
     const item = menuRef.current?.querySelector<HTMLElement>("[aria-selected='true']");
     item?.scrollIntoView({ block: "nearest" });
-  }, [active, menuOpen, mentionOpen]);
+  }, [active, menuOpen, mentionOpen, todoMentionOpen]);
 
   const addFiles = (files: Iterable<File>) => {
     const list = Array.from(files).filter((f) => f.type.startsWith("image/"));
@@ -155,6 +190,13 @@ export function Composer({ session, paneId, onSend }: { paneId: string; session:
   const clear = () => {
     setText("");
     setImages([]);
+    setAttachedTodos([]);
+  };
+
+  const toggleTodo = (todo: TodoItemRecord) => {
+    setAttachedTodos((cur) =>
+      cur.some((item) => item.id === todo.id) ? cur.filter((item) => item.id !== todo.id) : [...cur, todo],
+    );
   };
 
   const applyChoice = async (name: string, choice: Choice) => {
@@ -286,6 +328,16 @@ export function Composer({ session, paneId, onSend }: { paneId: string; session:
     focusCaret(next.caret);
   };
 
+  const acceptTodoMention = (todo = mentionTodos[Math.min(active, mentionTodos.length - 1)]) => {
+    if (!todoMention || !todo) return;
+    setAttachedTodos((cur) => (cur.some((item) => item.id === todo.id) ? cur : [...cur, todo]));
+    const next = removeTodoMention(text, todoMention);
+    setText(next.text);
+    setCaret(next.caret);
+    setMentionTodos([]);
+    focusCaret(next.caret);
+  };
+
   const submit = () => {
     if (switchingTree || session.recalling) return;
     if (menuOpen) {
@@ -296,7 +348,11 @@ export function Composer({ session, paneId, onSend }: { paneId: string; session:
       acceptMention();
       return;
     }
-    if (slash?.name && !images.length) {
+    if (todoMentionOpen) {
+      acceptTodoMention();
+      return;
+    }
+    if (slash?.name && !images.length && !attachedTodos.length) {
       const local = commands.some((item) => item.name === slash.name && item.source === "app");
       const codexAction = session.agent === "codex" && (slash.name === "compact" || slash.name === "review");
       if (local || codexAction || agentCommand(session, slash.name)) {
@@ -305,7 +361,8 @@ export function Composer({ session, paneId, onSend }: { paneId: string; session:
       }
     }
     if (canSubmit) {
-      onSend(text.trim(), images);
+      const payload = buildTodoPayload(text, attachedTodos, images);
+      onSend(payload.text, payload.images);
       clear();
       return;
     }
@@ -317,7 +374,7 @@ export function Composer({ session, paneId, onSend }: { paneId: string; session:
       ? "回复结束后发送"
       : session.status === "waiting"
         ? "处理完确认后发送"
-        : `给 ${agent.name} 发消息，输入 / 查看命令，输入 @ 提及文件`;
+        : `给 ${agent.name} 发消息，输入 / 命令，@ 提及文件，# 引用待办`;
 
   const syncCaret = (el: HTMLTextAreaElement) => {
     setCaret(el.selectionStart ?? el.value.length);
@@ -362,6 +419,29 @@ export function Composer({ session, paneId, onSend }: { paneId: string; session:
             ))}
           </div>
         )}
+        {attachedTodos.length > 0 && (
+          <div className="composer-todos" aria-label="已引用的待办">
+            {attachedTodos.map((todo) => {
+              const imgCount = extractImages(todo.contentHtml).length;
+              return (
+                <div className="composer-todo-chip" key={todo.id} title={`${todo.title} (${todo.id})`}>
+                  <ListTodo size={13} className="composer-todo-chip__icon" />
+                  <span className="composer-todo-chip__status">{STATUS_LABEL[todo.status]}</span>
+                  <span className="composer-todo-chip__title">{todo.title}</span>
+                  {imgCount > 0 && <span className="composer-todo-chip__meta">含 {imgCount} 图</span>}
+                  <button
+                    type="button"
+                    className="composer-todo-chip__remove"
+                    aria-label={`移除待办：${todo.title}`}
+                    onClick={() => setAttachedTodos((cur) => cur.filter((item) => item.id !== todo.id))}
+                  >
+                    <X size={11} />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
         {images.length > 0 && (
           <div className="attachments">
             {images.map((src, i) => (
@@ -378,6 +458,28 @@ export function Composer({ session, paneId, onSend }: { paneId: string; session:
                 />
               </div>
             ))}
+          </div>
+        )}
+        {todoMentionOpen && todoMention && (
+          <div className="mention-menu" id="todo-mention-menu" ref={menuRef} role="listbox" aria-label="待办事项">
+            {mentionTodos.map((todo, index) => {
+              const meta = [STATUS_LABEL[todo.status], PRIORITY_LABEL[todo.priority], todo.dueDate].filter(Boolean).join(" · ");
+              return (
+                <button
+                  type="button"
+                  key={todo.id}
+                  role="option"
+                  aria-selected={index === active}
+                  className={index === active ? "slash-item is-active" : "slash-item"}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onMouseEnter={() => setActive(index)}
+                  onClick={() => acceptTodoMention(todo)}
+                >
+                  <strong>{attachedTodoIds.has(todo.id) ? `✓ ${todo.title}` : todo.title}</strong>
+                  <span>{meta}</span>
+                </button>
+              );
+            })}
           </div>
         )}
         {mentionOpen && mention && (
@@ -446,8 +548,8 @@ export function Composer({ session, paneId, onSend }: { paneId: string; session:
         <Textarea
           value={text}
           aria-label="消息输入框"
-          aria-expanded={menuOpen || mentionOpen}
-          aria-controls={menuOpen ? "slash-menu" : mentionOpen ? "mention-menu" : undefined}
+          aria-expanded={menuOpen || mentionOpen || todoMentionOpen}
+          aria-controls={menuOpen ? "slash-menu" : mentionOpen ? "mention-menu" : todoMentionOpen ? "todo-mention-menu" : undefined}
           placeholder={placeholder}
           onChange={(e) => {
             setText(e.target.value);
@@ -462,7 +564,7 @@ export function Composer({ session, paneId, onSend }: { paneId: string; session:
           onKeyDown={(e) => {
             // macOS WebKit 可能在确认候选词的 keydown 前结束组合输入，此时键码仍为 229。
             if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
-            const openSize = menuOpen ? menuSize : mentionOpen ? mentionSize : 0;
+            const openSize = menuOpen ? menuSize : mentionOpen ? mentionSize : todoMentionOpen ? todoMentionSize : 0;
             if (openSize > 0 && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
               e.preventDefault();
               const delta = e.key === "ArrowDown" ? 1 : -1;
@@ -479,6 +581,11 @@ export function Composer({ session, paneId, onSend }: { paneId: string; session:
               setMentionDismissed(true);
               return;
             }
+            if (todoMentionOpen && e.key === "Escape") {
+              e.preventDefault();
+              setTodoDismissed(true);
+              return;
+            }
             if (menuOpen && e.key === "Tab") {
               e.preventDefault();
               acceptMenu();
@@ -487,6 +594,11 @@ export function Composer({ session, paneId, onSend }: { paneId: string; session:
             if (mentionOpen && e.key === "Tab") {
               e.preventDefault();
               acceptMention();
+              return;
+            }
+            if (todoMentionOpen && e.key === "Tab") {
+              e.preventDefault();
+              acceptTodoMention();
               return;
             }
             if (e.key === "Enter" && !e.shiftKey) {
@@ -554,6 +666,7 @@ export function Composer({ session, paneId, onSend }: { paneId: string; session:
             />
           )}
           <PromptPicker session={session} onInsert={insertPrompt} />
+          <TodoPicker session={session} attachedIds={attachedTodoIds} onToggle={toggleTodo} />
           <div className="spacer" />
           {session.loaded && !session.remoteId && session.status === "idle" && (
             <DraftWorktree paneId={paneId} session={session} busy={switchingTree} setBusy={setSwitchingTree} />
@@ -602,7 +715,7 @@ export function Composer({ session, paneId, onSend }: { paneId: string; session:
               round
               label={canSendQueued ? "发送排队" : "发送"}
               icon={<ArrowUp size={16} />}
-              disabled={switchingTree || (!canSend && !menuOpen && !mentionOpen)}
+              disabled={switchingTree || (!canSend && !menuOpen && !mentionOpen && !todoMentionOpen)}
               onClick={submit}
             />
           )}

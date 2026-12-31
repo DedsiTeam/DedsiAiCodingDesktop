@@ -1,17 +1,22 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { Suspense, lazy, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { PanelBottomOpen, Plus } from "lucide-react";
 import { StatusDot } from "./components/Agent";
 import { RailIcon } from "./components/RailIcon";
-import { SettingsPanel } from "./SettingsPanel";
 import logo from "./assets/logo.png";
 import { HiddenPanes } from "./pane/HiddenPanes";
 import { PaneView } from "./pane/PaneView";
-import { PromptPanel } from "./PromptPanel";
 import { QuotaPanel } from "./QuotaPanel";
-import { GitRailButton, GitWorkspace } from "./GitPanel";
 import { paneCwd, useStore } from "./store";
 import { closeTerminals, toggleTerminal, useDocks } from "./terminal/state";
 import { Avatar, Badge, Button, EmptyState, IconButton, Surface, Toast, cx } from "./ui";
+
+const TodoWorkspace = lazy(() => import("./todos/TodoWorkspace").then((m) => ({ default: m.TodoWorkspace })));
+const CanvasWorkspace = lazy(() => import("./canvas/CanvasWorkspace").then((m) => ({ default: m.CanvasWorkspace })));
+const SettingsWorkspace = lazy(() => import("./SettingsPanel").then((m) => ({ default: m.SettingsWorkspace })));
+const GitWorkspace = lazy(() => import("./GitPanel").then((m) => ({ default: m.GitWorkspace })));
+const PromptWorkspace = lazy(() => import("./PromptPanel").then((m) => ({ default: m.PromptWorkspace })));
+
+type OverlayWorkspace = "todos" | "canvas" | "settings" | "git" | "prompts";
 
 const closeError = () => useStore.getState().setError(null);
 
@@ -27,13 +32,33 @@ export default function App() {
 
   const rowRef = useRef<HTMLDivElement>(null);
   const [dragging, setDragging] = useState<string | null>(null);
-  const [gitOpen, setGitOpen] = useState(false);
-  const [gitLeaving, setGitLeaving] = useState(false);
-  const [gitEntered, setGitEntered] = useState(false);
+  const [workspace, setWorkspace] = useState<OverlayWorkspace | null>(null);
+  const [leavingWorkspace, setLeavingWorkspace] = useState<OverlayWorkspace | null>(null);
+  const [workspaceEntered, setWorkspaceEntered] = useState(false);
   const [activePane, setActivePane] = useState<string | null>(null);
   const all = Object.values(sessions);
   const running = all.filter((s) => s.status === "running");
   const waiting = all.filter((s) => s.status === "waiting");
+
+  const toggleWorkspace = (target: OverlayWorkspace) => {
+    if (workspace === target) {
+      setWorkspace(null);
+      setWorkspaceEntered(false);
+      setLeavingWorkspace(target);
+      return;
+    }
+    setLeavingWorkspace(null);
+    setWorkspaceEntered(false);
+    setWorkspace(target);
+  };
+
+  const closeWorkspace = () => {
+    if (!workspace) return;
+    const cur = workspace;
+    setWorkspace(null);
+    setWorkspaceEntered(false);
+    setLeavingWorkspace(cur);
+  };
 
   const prevCount = useRef<number | null>(null);
   useEffect(() => {
@@ -64,19 +89,19 @@ export default function App() {
   }, [ready, shownCount, panes]);
 
   useEffect(() => {
-    const slidingIn = gitOpen && !gitEntered;
-    if (!gitLeaving && !slidingIn) return;
+    const slidingIn = workspace !== null && !workspaceEntered;
+    if (!leavingWorkspace && !slidingIn) return;
     const finish = () => {
-      if (gitLeaving) setGitLeaving(false);
-      else setGitEntered(true);
+      if (leavingWorkspace) setLeavingWorkspace(null);
+      else setWorkspaceEntered(true);
     };
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       finish();
       return;
     }
-    const timer = window.setTimeout(finish, 400);
+    const timer = window.setTimeout(finish, 360);
     return () => window.clearTimeout(timer);
-  }, [gitOpen, gitLeaving, gitEntered]);
+  }, [workspace, leavingWorkspace, workspaceEntered]);
 
   useEffect(() => {
     if (!maximized) return;
@@ -174,34 +199,51 @@ export default function App() {
   const visible = maximized ? shown.filter((p) => p.id === maximized) : shown;
   const mode = maximized ? "single" : shownCount >= 4 ? "grid" : shownCount === 3 ? "three" : shownCount === 2 ? "two" : "one";
 
+  const handleAddPane = () => {
+    if (workspace !== null) {
+      setWorkspace(null);
+      setLeavingWorkspace(null);
+      setWorkspaceEntered(false);
+    }
+    addPane();
+  };
+
   return (
-    <div className={cx("app", maximized && "is-fullscreen", dragging && "is-dragging")}>
+    <div className={cx("app", maximized && !workspace && "is-fullscreen", dragging && "is-dragging")}>
       <header className="topbar">
         <div className="brand" title={import.meta.env.DEV ? "DedsiAiCoding Dev" : "DedsiAiCoding"}>
           <Avatar text="D" src={logo} size={28} />
           <span className="brand-name">{import.meta.env.DEV ? "DedsiAiCoding Dev" : "DedsiAiCoding"}</span>
         </div>
         <div className="topbar-actions" role="group" aria-label="面板工具">
-          <IconButton label="新建面板" icon={<RailIcon name="plus" />} onClick={addPane} />
+          <IconButton
+            label="待办事项"
+            active={workspace === "todos"}
+            icon={<RailIcon name="todos" />}
+            onClick={() => toggleWorkspace("todos")}
+          />
+          <IconButton
+            label="无限画布"
+            active={workspace === "canvas"}
+            icon={<RailIcon name="canvas" />}
+            onClick={() => toggleWorkspace("canvas")}
+          />
+          <IconButton label="新建面板" icon={<RailIcon name="plus" />} onClick={handleAddPane} />
           <div className="topbar-center">
             <QuotaPanel />
           </div>
-          <SettingsPanel />
-          <GitRailButton
-            open={gitOpen}
-            onToggle={() => {
-              if (gitOpen) {
-                setGitOpen(false);
-                setGitEntered(false);
-                setGitLeaving(true);
-                return;
-              }
-              setGitLeaving(false);
-              setGitEntered(false);
-              setGitOpen(true);
-            }}
+          <IconButton
+            label="Git 管理"
+            active={workspace === "git"}
+            icon={<RailIcon name="git" />}
+            onClick={() => toggleWorkspace("git")}
           />
-          <PromptPanel />
+          <IconButton
+            label="常用提示词"
+            active={workspace === "prompts"}
+            icon={<RailIcon name="prompts" />}
+            onClick={() => toggleWorkspace("prompts")}
+          />
         </div>
         <div className="topbar-status">
           {running.length > 0 && (
@@ -226,23 +268,75 @@ export default function App() {
             </Badge>
           )}
         </div>
+        <div className="topbar-bottom">
+          <IconButton
+            label="设置"
+            active={workspace === "settings"}
+            icon={<RailIcon name="settings" />}
+            onClick={() => toggleWorkspace("settings")}
+          />
+        </div>
       </header>
 
-      <div className={cx("app-main", gitOpen && gitEntered && "is-git", (gitLeaving || (gitOpen && !gitEntered)) && "is-git-slide")}>
-        {(gitOpen || gitLeaving) && (
-          <GitWorkspace
-            leaving={gitLeaving}
-            onClose={() => {
-              setGitOpen(false);
-              setGitEntered(false);
-              setGitLeaving(true);
-            }}
-            onSlideEnd={() => {
-              if (gitLeaving) setGitLeaving(false);
-              else setGitEntered(true);
-            }}
-          />
+      <div
+        className={cx(
+          "app-main",
+          workspace !== null && workspaceEntered && "is-overlay",
+          (leavingWorkspace !== null || (workspace !== null && !workspaceEntered)) && "is-overlay-slide",
         )}
+      >
+        <Suspense fallback={null}>
+          {(workspace === "todos" || leavingWorkspace === "todos") && (
+            <TodoWorkspace
+              leaving={leavingWorkspace === "todos"}
+              onClose={closeWorkspace}
+              onSlideEnd={() => {
+                if (leavingWorkspace === "todos") setLeavingWorkspace(null);
+                else setWorkspaceEntered(true);
+              }}
+            />
+          )}
+          {(workspace === "canvas" || leavingWorkspace === "canvas") && (
+            <CanvasWorkspace
+              leaving={leavingWorkspace === "canvas"}
+              onClose={closeWorkspace}
+              onSlideEnd={() => {
+                if (leavingWorkspace === "canvas") setLeavingWorkspace(null);
+                else setWorkspaceEntered(true);
+              }}
+            />
+          )}
+          {(workspace === "settings" || leavingWorkspace === "settings") && (
+            <SettingsWorkspace
+              leaving={leavingWorkspace === "settings"}
+              onClose={closeWorkspace}
+              onSlideEnd={() => {
+                if (leavingWorkspace === "settings") setLeavingWorkspace(null);
+                else setWorkspaceEntered(true);
+              }}
+            />
+          )}
+          {(workspace === "git" || leavingWorkspace === "git") && (
+            <GitWorkspace
+              leaving={leavingWorkspace === "git"}
+              onClose={closeWorkspace}
+              onSlideEnd={() => {
+                if (leavingWorkspace === "git") setLeavingWorkspace(null);
+                else setWorkspaceEntered(true);
+              }}
+            />
+          )}
+          {(workspace === "prompts" || leavingWorkspace === "prompts") && (
+            <PromptWorkspace
+              leaving={leavingWorkspace === "prompts"}
+              onClose={closeWorkspace}
+              onSlideEnd={() => {
+                if (leavingWorkspace === "prompts") setLeavingWorkspace(null);
+                else setWorkspaceEntered(true);
+              }}
+            />
+          )}
+        </Suspense>
         {!ready ? null : panes.length === 0 ? (
           <div className="empty-app">
             <Surface variant="glass" className="empty-card">

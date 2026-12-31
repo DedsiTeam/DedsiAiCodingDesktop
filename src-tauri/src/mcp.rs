@@ -8,11 +8,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
-/// 默认连接器的固定名称，和本机 CLI 配置里的同名服务对应。
-pub const BUILTIN_ID: &str = "my-work-todos";
-/// MyWorkTodos 本机 MCP 地址，不能改。
-pub const BUILTIN_URL: &str = "http://127.0.0.1:38765/mcp";
 const STORE_KEY: &str = "mcp";
+const LEGACY_BUILTIN_ID: &str = "my-work-todos";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -86,15 +83,19 @@ impl McpCatalog {
         Self { stored: Mutex::new(Stored::default()) }
     }
 
-    /// 从本地库读取列表，并保证 MyWorkTodos 始终存在。
+    /// 从本地库读取列表，并清理历史遗留的默认 MyWorkTodos 内置项。
     pub fn load(storage: &Storage) -> Result<Self> {
         let mut stored = storage
             .get(STORE_KEY)?
             .and_then(|value| serde_json::from_value::<Stored>(value).ok())
             .unwrap_or_default();
-        let before = stored.servers.clone();
-        ensure_builtin(&mut stored.servers);
-        if stored.servers != before || storage.get(STORE_KEY)?.is_none() {
+        let before = stored.servers.len();
+        stored
+            .servers
+            .retain(|server| !server.builtin && !server.id.eq_ignore_ascii_case(LEGACY_BUILTIN_ID) && !server.name.eq_ignore_ascii_case(LEGACY_BUILTIN_ID));
+        let held_removed = stored.agy_held.remove(LEGACY_BUILTIN_ID).is_some()
+            || stored.grok_held.remove(LEGACY_BUILTIN_ID).is_some();
+        if stored.servers.len() != before || held_removed {
             storage.set(STORE_KEY, &serde_json::to_value(&stored)?)?;
         }
         Ok(Self { stored: Mutex::new(stored) })
@@ -104,10 +105,9 @@ impl McpCatalog {
         self.stored.lock().unwrap().servers.clone()
     }
 
-    /// 保存列表。MyWorkTodos 会被补回，并同步 Grok、Antigravity 配置里的同名服务。
+    /// 保存列表，并同步 Grok、Antigravity 配置里的同名服务。
     pub fn save(&self, storage: &Storage, servers: Vec<McpServer>) -> Result<Vec<McpServer>> {
-        let mut next = normalize(servers)?;
-        ensure_builtin(&mut next);
+        let next = normalize(servers)?;
         let mut stored = self.stored.lock().unwrap();
         let previous = stored.servers.clone();
         sync_cli(&previous, &next, &mut stored)?;
@@ -158,44 +158,7 @@ impl McpCatalog {
     }
 }
 
-/// 默认的 MyWorkTodos 连接器，地址固定，不能删除。
-pub fn builtin() -> McpServer {
-    McpServer {
-        id: BUILTIN_ID.into(),
-        name: BUILTIN_ID.into(),
-        title: "MyWorkTodos".into(),
-        builtin: true,
-        enabled: true,
-        project_path: None,
-        transport: "http".into(),
-        url: Some(BUILTIN_URL.into()),
-        headers: Vec::new(),
-        command: None,
-        args: Vec::new(),
-        env: Vec::new(),
-    }
-}
-
-/// 保证列表里始终有 MyWorkTodos，并把它的地址锁回默认值。
-fn ensure_builtin(servers: &mut Vec<McpServer>) {
-    if let Some(existing) = servers.iter_mut().find(|server| server.id == BUILTIN_ID || server.name == BUILTIN_ID) {
-        existing.id = BUILTIN_ID.into();
-        existing.name = BUILTIN_ID.into();
-        existing.title = "MyWorkTodos".into();
-        existing.builtin = true;
-        existing.transport = "http".into();
-        existing.url = Some(BUILTIN_URL.into());
-        existing.command = None;
-        existing.args.clear();
-        existing.env.clear();
-        existing.headers.clear();
-    } else {
-        servers.insert(0, builtin());
-    }
-    servers.sort_by_key(|server| !server.builtin);
-}
-
-/// 校验并整理用户提交的列表。默认连接器只保留开关和作用范围。
+/// 校验并整理用户提交的列表。
 fn normalize(servers: Vec<McpServer>) -> Result<Vec<McpServer>> {
     let mut out = Vec::new();
     let mut names = std::collections::HashSet::new();
@@ -205,44 +168,36 @@ fn normalize(servers: Vec<McpServer>) -> Result<Vec<McpServer>> {
         if server.title.is_empty() {
             server.title = server.name.clone();
         }
-        if server.id == BUILTIN_ID || server.name == BUILTIN_ID || server.builtin {
-            let enabled = server.enabled;
-            let project = clean_project(server.project_path);
-            server = builtin();
-            server.enabled = enabled;
-            server.project_path = project;
-        } else {
-            if !valid_name(&server.name) {
-                bail!("名称只能包含字母、数字、短横线和下划线");
-            }
-            server.id = if server.id.trim().is_empty() { server.name.clone() } else { server.id.trim().to_owned() };
-            server.builtin = false;
-            server.project_path = clean_project(server.project_path);
-            server.headers = clean_pairs(server.headers);
-            server.env = clean_pairs(server.env);
-            server.args = server.args.into_iter().map(|arg| arg.trim().to_owned()).filter(|arg| !arg.is_empty()).collect();
-            match server.transport.as_str() {
-                "http" => {
-                    let url = server.url.unwrap_or_default().trim().to_owned();
-                    if !(url.starts_with("http://") || url.starts_with("https://")) {
-                        bail!("{} 的地址需要以 http:// 或 https:// 开头", server.title);
-                    }
-                    server.url = Some(url);
-                    server.command = None;
-                    server.args.clear();
-                    server.env.clear();
+        if !valid_name(&server.name) {
+            bail!("名称只能包含字母、数字、短横线和下划线");
+        }
+        server.id = if server.id.trim().is_empty() { server.name.clone() } else { server.id.trim().to_owned() };
+        server.builtin = false;
+        server.project_path = clean_project(server.project_path);
+        server.headers = clean_pairs(server.headers);
+        server.env = clean_pairs(server.env);
+        server.args = server.args.into_iter().map(|arg| arg.trim().to_owned()).filter(|arg| !arg.is_empty()).collect();
+        match server.transport.as_str() {
+            "http" => {
+                let url = server.url.unwrap_or_default().trim().to_owned();
+                if !(url.starts_with("http://") || url.starts_with("https://")) {
+                    bail!("{} 的地址需要以 http:// 或 https:// 开头", server.title);
                 }
-                "stdio" => {
-                    let command = server.command.unwrap_or_default().trim().to_owned();
-                    if command.is_empty() {
-                        bail!("{} 需要填写启动命令", server.title);
-                    }
-                    server.command = Some(command);
-                    server.url = None;
-                    server.headers.clear();
-                }
-                _ => bail!("{} 的连接方式无效", server.title),
+                server.url = Some(url);
+                server.command = None;
+                server.args.clear();
+                server.env.clear();
             }
+            "stdio" => {
+                let command = server.command.unwrap_or_default().trim().to_owned();
+                if command.is_empty() {
+                    bail!("{} 需要填写启动命令", server.title);
+                }
+                server.command = Some(command);
+                server.url = None;
+                server.headers.clear();
+            }
+            _ => bail!("{} 的连接方式无效", server.title),
         }
         if !names.insert(server.name.to_ascii_lowercase()) {
             bail!("连接器名称重复：{}", server.name);
@@ -541,11 +496,6 @@ fn sync_agy(server: &McpServer, global: bool, stored: &mut Stored) -> Result<()>
     if global {
         if let Some(entry) = stored.agy_held.remove(&key) {
             write_agy_entry(&server.name, Some(entry))?;
-        } else if server.builtin && agy_entry(&server.name).is_none() {
-            write_agy_entry(
-                &server.name,
-                Some(json!({ "serverUrl": BUILTIN_URL })),
-            )?;
         }
         return Ok(());
     }
@@ -639,12 +589,6 @@ async fn probe_http(server: &McpServer, url: &str) -> McpStatus {
             state: "error".into(),
             detail: format!("连接失败（{}）", response.status().as_u16()),
         },
-        // 应用没开和 MCP 开关没打开时，端口都不会监听，这里只能合成一条提示。
-        Err(_) if server.builtin => McpStatus {
-            id: server.id.clone(),
-            state: "offline".into(),
-            detail: "未连接。请确认 MyWorkTodos 已打开，并且 MCP 已开启。".into(),
-        },
         Err(_) => McpStatus { id: server.id.clone(), state: "offline".into(), detail: "无法连接".into() },
     }
 }
@@ -653,38 +597,26 @@ async fn probe_http(server: &McpServer, url: &str) -> McpStatus {
 mod tests {
     use super::*;
 
-    #[test]
-    fn builtin_cannot_be_dropped_or_retargeted() {
-        let mut servers = vec![McpServer {
-            id: "other".into(),
-            name: "other".into(),
-            title: "Other".into(),
+    fn sample_http(name: &str, url: &str) -> McpServer {
+        McpServer {
+            id: name.into(),
+            name: name.into(),
+            title: name.into(),
             builtin: false,
             enabled: true,
             project_path: None,
             transport: "http".into(),
-            url: Some("http://127.0.0.1:9/mcp".into()),
+            url: Some(url.into()),
             headers: vec![],
             command: None,
             args: vec![],
             env: vec![],
-        }];
-        ensure_builtin(&mut servers);
-        assert_eq!(servers[0].id, BUILTIN_ID);
-        let saved = normalize(vec![McpServer {
-            enabled: false,
-            url: Some("http://example.com".into()),
-            ..builtin()
-        }])
-        .unwrap();
-        assert_eq!(saved[0].url.as_deref(), Some(BUILTIN_URL));
-        assert!(!saved[0].enabled);
-        assert!(saved[0].builtin);
+        }
     }
 
     #[test]
     fn scope_limits_a_project() {
-        let mut server = builtin();
+        let mut server = sample_http("demo", "http://127.0.0.1:9999/mcp");
         server.project_path = Some(r"C:\Codeing\DedsiAiDesktop".into());
         assert!(applies(&server, r"C:\Codeing\DedsiAiDesktop"));
         assert!(!applies(&server, r"C:\Codeing\Other"));
@@ -694,34 +626,31 @@ mod tests {
 
     #[test]
     fn grok_enabled_flag_is_rewritten_in_place() {
-        let text = "[cli]\nchannel = \"unified\"\n\n[mcp_servers.my-work-todos]\nurl = \"http://127.0.0.1:38765/mcp\"\nenabled = true\n";
-        let off = set_grok_enabled(text, "my-work-todos", false).unwrap();
+        let text = "[cli]\nchannel = \"unified\"\n\n[mcp_servers.demo]\nurl = \"http://127.0.0.1:9999/mcp\"\nenabled = true\n";
+        let off = set_grok_enabled(text, "demo", false).unwrap();
         assert!(off.contains("enabled = false"));
-        assert!(off.contains("url = \"http://127.0.0.1:38765/mcp\""));
-        let on = set_grok_enabled(&off, "my-work-todos", true).unwrap();
+        assert!(off.contains("url = \"http://127.0.0.1:9999/mcp\""));
+        let on = set_grok_enabled(&off, "demo", true).unwrap();
         assert!(on.contains("enabled = true"));
     }
 
     #[test]
     fn codex_override_disables_servers_outside_the_project() {
-        let catalog = McpCatalog { stored: Mutex::new(Stored { servers: vec![builtin()], ..Stored::default() }) };
-        let mut scoped = builtin();
+        let mut scoped = sample_http("demo", "http://127.0.0.1:9999/mcp");
         scoped.enabled = true;
         scoped.project_path = Some(r"C:\Work\A".into());
-        *catalog.stored.lock().unwrap() = Stored { servers: vec![scoped], ..Stored::default() };
+        let catalog = McpCatalog { stored: Mutex::new(Stored { servers: vec![scoped], ..Stored::default() }) };
         let yes = catalog.codex_config(r"C:\Work\A");
-        assert_eq!(yes["mcp_servers.my-work-todos"]["enabled"], true);
+        assert_eq!(yes["mcp_servers.demo"]["enabled"], true);
         let no = catalog.codex_config(r"C:\Work\B");
-        assert_eq!(no["mcp_servers.my-work-todos"], json!({
-            "enabled": false, "url": BUILTIN_URL
+        assert_eq!(no["mcp_servers.demo"], json!({
+            "enabled": false, "url": "http://127.0.0.1:9999/mcp"
         }));
     }
 
     #[test]
     fn codex_disabled_stdio_keeps_command() {
-        let mut server = builtin();
-        server.builtin = false;
-        server.name = "local".into();
+        let mut server = sample_http("local", "http://127.0.0.1:9999/mcp");
         server.enabled = false;
         server.transport = "stdio".into();
         server.url = None;

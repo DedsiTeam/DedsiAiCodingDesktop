@@ -1,4 +1,5 @@
 mod agents;
+mod canvas;
 mod cli;
 mod files;
 mod git;
@@ -8,8 +9,9 @@ mod macos;
 mod mcp;
 mod quota;
 mod storage;
-mod tray;
 mod terminal;
+mod todos;
+mod tray;
 mod worktree;
 
 use agents::acp::AcpAdapter;
@@ -228,13 +230,13 @@ async fn load_session(
     state.agent(&agent)?.load_session(&id, &cwd, &project).await.map_err(err)
 }
 
-/// 返回应用级 MCP 列表，MyWorkTodos 始终在其中。
+/// 返回应用级 MCP 列表。
 #[tauri::command]
 fn list_mcp(state: State<AppState>) -> CmdResult<Vec<mcp::McpServer>> {
     Ok(state.mcp.list())
 }
 
-/// 保存 MCP 列表。默认连接器不能删，保存后下次打开会话才生效。
+/// 保存 MCP 列表，保存后下次打开会话生效。
 #[tauri::command]
 fn save_mcp(state: State<AppState>, servers: Vec<mcp::McpServer>) -> CmdResult<Vec<mcp::McpServer>> {
     state.mcp.save(&state.storage, servers).map_err(err)
@@ -449,6 +451,97 @@ unsafe extern "system" {
 fn register_toast_identity(_app: &tauri::App) {}
 
 #[tauri::command]
+fn todo_list(state: State<AppState>) -> CmdResult<Vec<todos::TodoItem>> {
+    todos::list(&state.storage).map_err(err)
+}
+
+#[tauri::command]
+fn todo_create(state: State<AppState>, input: todos::TodoCreateInput) -> CmdResult<todos::TodoItem> {
+    todos::create(&state.storage, input).map_err(err)
+}
+
+#[tauri::command]
+fn todo_update(state: State<AppState>, input: todos::TodoUpdateInput) -> CmdResult<todos::TodoItem> {
+    todos::update(&state.storage, input).map_err(err)
+}
+
+#[tauri::command]
+fn todo_delete(state: State<AppState>, id: String) -> CmdResult<bool> {
+    todos::delete(&state.storage, &id).map_err(err)
+}
+
+#[tauri::command]
+fn todo_delete_done(state: State<AppState>) -> CmdResult<usize> {
+    todos::delete_done(&state.storage).map_err(err)
+}
+
+#[tauri::command]
+fn canvas_list_folders(state: State<AppState>) -> CmdResult<Vec<canvas::CanvasFolder>> {
+    canvas::list_folders(&state.storage).map_err(err)
+}
+
+#[tauri::command]
+fn canvas_save_folder(
+    state: State<AppState>,
+    id: Option<String>,
+    name: String,
+    parent_id: Option<String>,
+) -> CmdResult<String> {
+    canvas::save_folder(&state.storage, id, name, parent_id).map_err(err)
+}
+
+#[tauri::command]
+fn canvas_delete_folder_cascade(state: State<AppState>, folder_ids: Vec<String>) -> CmdResult<()> {
+    canvas::delete_folder_cascade(&state.storage, folder_ids).map_err(err)
+}
+
+#[tauri::command]
+fn canvas_list(state: State<AppState>) -> CmdResult<Vec<canvas::CanvasDocument>> {
+    canvas::list_canvases(&state.storage).map_err(err)
+}
+
+#[tauri::command]
+fn canvas_save(
+    state: State<AppState>,
+    id: Option<String>,
+    title: String,
+    description: String,
+    folder_id: Option<String>,
+) -> CmdResult<String> {
+    canvas::save_canvas(&state.storage, id, title, description, folder_id).map_err(err)
+}
+
+#[tauri::command]
+fn canvas_delete_many(state: State<AppState>, ids: Vec<String>) -> CmdResult<()> {
+    canvas::delete_canvases(&state.storage, ids).map_err(err)
+}
+
+#[tauri::command]
+fn canvas_load_content(state: State<AppState>, id: String) -> CmdResult<canvas::CanvasContent> {
+    canvas::load_content(&state.storage, &id).map_err(err)
+}
+
+#[tauri::command]
+fn canvas_save_content(
+    state: State<AppState>,
+    id: String,
+    view: canvas::CanvasView,
+    items: Vec<Value>,
+) -> CmdResult<()> {
+    canvas::save_content(&state.storage, &id, view, items).map_err(err)
+}
+
+#[tauri::command]
+fn canvas_save_export(path: String, content: String, is_base64: bool) -> CmdResult<()> {
+    canvas::save_export_file(&path, &content, is_base64).map_err(err)
+}
+
+#[tauri::command]
+fn read_image_data_url(path: String) -> CmdResult<String> {
+    canvas::read_image_data_url(&path).map_err(err)
+}
+
+#[tauri::command]
 fn reveal_main(app: tauri::AppHandle) {
     tray::show_main(&app);
 }
@@ -566,7 +659,22 @@ pub fn run() {
             agent_quota,
             open_link,
             open_path,
-            reveal_main
+            reveal_main,
+            todo_list,
+            todo_create,
+            todo_update,
+            todo_delete,
+            todo_delete_done,
+            canvas_list_folders,
+            canvas_save_folder,
+            canvas_delete_folder_cascade,
+            canvas_list,
+            canvas_save,
+            canvas_delete_many,
+            canvas_load_content,
+            canvas_save_content,
+            canvas_save_export,
+            read_image_data_url
         ])
         .build(tauri::generate_context!())
         .expect("failed to build DedsiAiCodingDesktop")

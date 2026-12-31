@@ -1,14 +1,25 @@
 import { useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { Check, CheckSquare, Pencil, Plus, Trash2 } from "lucide-react";
+import { Check, CheckSquare, MessageSquareText, Pencil, Plus, Trash2, X } from "lucide-react";
 import { RailIcon } from "./components/RailIcon";
 import { useStore } from "./store";
-import { Button, ConfirmDialog, Dialog, IconButton, Textarea, cx } from "./ui";
+import { Button, ConfirmDialog, Dialog, EmptyState, IconButton, Textarea, cx } from "./ui";
 
 const GAP = 12;
 
-export function PromptPanel() {
+export function PromptRailButton({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  return <IconButton label="常用提示词" active={open} icon={<RailIcon name="prompts" />} onClick={onToggle} />;
+}
+
+export function PromptWorkspace({
+  onClose,
+  leaving = false,
+  onSlideEnd,
+}: {
+  onClose: () => void;
+  leaving?: boolean;
+  onSlideEnd?: () => void;
+}) {
   const prompts = useStore((s) => s.prompts);
-  const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [removing, setRemoving] = useState<string[] | null>(null);
@@ -138,41 +149,68 @@ export function PromptPanel() {
   };
 
   return (
-    <>
-      <IconButton label="常用提示词" icon={<RailIcon name="prompts" />} aria-haspopup="dialog" onClick={() => setOpen(true)} />
-      <Dialog
-        open={open}
-        title="常用提示词"
-        width={760}
-        className="prompt-dialog"
-        onClose={() => {
-          exitSelect();
-          setOpen(false);
-        }}
-        footer={
-          selecting ? (
+    <section
+      className={cx("prompt-workspace", leaving && "is-leaving")}
+      onAnimationEnd={(e) => {
+        if (e.target === e.currentTarget) onSlideEnd?.();
+      }}
+    >
+      <header className="prompt-ws-header">
+        <div className="prompt-ws-left">
+          <MessageSquareText size={18} className="prompt-ws-icon" />
+          <h1 className="prompt-ws-title">常用提示词</h1>
+          <span className="prompt-ws-sub">{prompts.length} 条 · 拖拽卡片可调整顺序</span>
+        </div>
+        <div className="prompt-ws-actions">
+          {selecting ? (
             <>
-              <Button onClick={toggleSelectAll}>{allSelected ? "取消全选" : "全选"}</Button>
-              <Button variant="primary" icon={<Trash2 size={14} />} disabled={selected.length === 0} onClick={() => setRemoving(selected)}>
+              <Button size="sm" onClick={toggleSelectAll}>
+                {allSelected ? "取消全选" : "全选"}
+              </Button>
+              <Button
+                size="sm"
+                variant="primary"
+                icon={<Trash2 size={14} />}
+                disabled={selected.length === 0}
+                onClick={() => setRemoving(selected)}
+              >
                 删除{selected.length > 0 ? ` (${selected.length})` : ""}
               </Button>
-              <Button onClick={exitSelect}>取消</Button>
+              <Button size="sm" onClick={exitSelect}>
+                取消
+              </Button>
             </>
           ) : (
             <>
               {prompts.length > 0 && (
-                <Button icon={<CheckSquare size={14} />} onClick={() => setSelecting(true)}>多选</Button>
+                <Button size="sm" icon={<CheckSquare size={14} />} onClick={() => setSelecting(true)}>
+                  多选
+                </Button>
               )}
-              <Button icon={<Plus size={14} />} onClick={startCreate}>新建</Button>
-              <Button onClick={() => setOpen(false)}>关闭</Button>
+              <Button variant="primary" icon={<Plus size={14} />} onClick={startCreate}>
+                新建提示词
+              </Button>
             </>
-          )
-        }
-      >
+          )}
+          <IconButton label="关闭常用提示词" icon={<X size={16} />} onClick={onClose} />
+        </div>
+      </header>
+
+      <div className="prompt-ws-body">
         {prompts.length === 0 ? (
-          <p className="prompt-empty">还没有常用提示词。新建一段话后，可以在输入栏里直接发送。</p>
+          <div className="prompt-ws-empty">
+            <EmptyState
+              icon={<MessageSquareText size={32} />}
+              title="还没有常用提示词"
+              description="新建一段话后，可以在聊天输入栏里直接一键发送。"
+            >
+              <Button variant="primary" icon={<Plus size={14} />} onClick={startCreate}>
+                新建提示词
+              </Button>
+            </EmptyState>
+          </div>
         ) : (
-          <div ref={gridRef} className={cx("prompt-grid", dragging && "is-dragging")}>
+          <div ref={gridRef} className={cx("prompt-grid prompt-ws-grid", dragging && "is-dragging")}>
             {prompts.map((prompt) => {
               const isSelected = selectedSet.has(prompt.id);
               return (
@@ -196,8 +234,18 @@ export function PromptPanel() {
                       </span>
                     ) : (
                       <>
-                        <IconButton label="编辑提示词" size="sm" icon={<Pencil size={14} />} onClick={() => startEdit(prompt.id, prompt.text)} />
-                        <IconButton label="删除提示词" size="sm" icon={<Trash2 size={14} />} onClick={() => setRemoving([prompt.id])} />
+                        <IconButton
+                          label="编辑提示词"
+                          size="sm"
+                          icon={<Pencil size={14} />}
+                          onClick={() => startEdit(prompt.id, prompt.text)}
+                        />
+                        <IconButton
+                          label="删除提示词"
+                          size="sm"
+                          icon={<Trash2 size={14} />}
+                          onClick={() => setRemoving([prompt.id])}
+                        />
                       </>
                     )}
                   </div>
@@ -206,7 +254,8 @@ export function PromptPanel() {
             })}
           </div>
         )}
-      </Dialog>
+      </div>
+
       <Dialog
         open={!!editing}
         title={editing === "new" ? "新建提示词" : "编辑提示词"}
@@ -215,7 +264,9 @@ export function PromptPanel() {
         footer={
           <>
             <Button onClick={() => setEditing(null)}>取消</Button>
-            <Button variant="primary" disabled={!draft.trim()} onClick={save}>保存</Button>
+            <Button variant="primary" disabled={!draft.trim()} onClick={save}>
+              保存
+            </Button>
           </>
         }
       >
@@ -228,6 +279,7 @@ export function PromptPanel() {
         />
         {editingPrompt && <p className="prompt-edit-hint">保存后，输入栏里可以直接发送这段话。</p>}
       </Dialog>
+
       <ConfirmDialog
         open={!!removing}
         title={removing && removing.length > 1 ? `删除 ${removing.length} 条提示词` : "删除提示词"}
@@ -245,6 +297,6 @@ export function PromptPanel() {
           ? `确定要删除选中的 ${removing.length} 条常用提示词吗？删除后不能恢复。`
           : "删除后不能恢复。"}
       </ConfirmDialog>
-    </>
+    </section>
   );
 }

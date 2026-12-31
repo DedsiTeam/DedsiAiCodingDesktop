@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { sessionCwd, uid } from "./agents";
-import { backend, toImageInput, type SessionEvent } from "./backend";
+import { backend, toImageInput, type SessionEvent, type TodoItemRecord } from "./backend";
 import { applyEvent, settle } from "./chat/transcript";
 import { notifySession } from "./notify";
 import {
@@ -79,7 +79,7 @@ interface State {
 }
 
 /** Unsent composer input kept while switching between sessions. */
-export const composerDrafts = new Map<string, { text: string; images: string[] }>();
+export const composerDrafts = new Map<string, { text: string; images: string[]; todos?: TodoItemRecord[] }>();
 
 const EMPTY_CONFIG: SessionConfig = {
   model: null,

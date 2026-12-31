@@ -74,7 +74,7 @@ export function McpPanel() {
       .finally(() => setLoading(false));
   }, []);
 
-  /** 保存整份列表。后端会补回 MyWorkTodos，并拒绝删除它。 */
+  /** 保存整份 MCP 连接器列表。 */
   const persist = async (next: McpServer[]) => {
     setSaving(true);
     setError(null);
@@ -129,8 +129,9 @@ export function McpPanel() {
         </div>
         {loading && <p className="mcp-hint">正在加载连接器…</p>}
         {/* 已打开的会话不会立刻换连接器，需要重新打开。 */}
-        <p className="mcp-hint">改动会在下次打开会话时生效。MyWorkTodos 默认保留，不能删除。</p>
+        <p className="mcp-hint">改动会在下次打开会话时生效。</p>
         {error && <p className="mcp-error">{error}</p>}
+        {!loading && servers.length === 0 && <p className="mcp-hint">暂未配置连接器，点击右上角「添加」即可接入 MCP 服务。</p>}
         <div className="mcp-list">
           {servers.map((server) => {
             const item = status[server.id];
@@ -184,7 +185,7 @@ export function McpPanel() {
 
       <Dialog
         open={!!draft}
-        title={draft?.builtin ? "MyWorkTodos" : draft?.id ? "编辑连接器" : "添加连接器"}
+        title={draft?.id ? "编辑连接器" : "添加连接器"}
         width={480}
         onClose={() => setDraft(null)}
         footer={

@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { open } from "@tauri-apps/plugin-dialog";
+import { open, save } from "@tauri-apps/plugin-dialog";
 import type { AgentEvent, AgentId, InteractionReply, McpServer, McpStatus, Project, Quota, SessionConfig, SlashCommand } from "./types";
 
 export interface SessionSummary {
@@ -69,6 +69,65 @@ export interface GitRepoStatus {
   dirty: number;
   branches: string[];
   files: GitFile[];
+}
+
+export interface TodoItemRecord {
+  id: string;
+  title: string;
+  contentHtml: string;
+  contentText: string;
+  priority: 0 | 1 | 2;
+  status: 0 | 1 | 2;
+  createdAt: string;
+  dueDate: string | null;
+  completedAt: string | null;
+}
+
+export interface TodoCreatePayload {
+  title: string;
+  contentHtml: string;
+  contentText: string;
+  priority: 0 | 1 | 2;
+  status: 0 | 1 | 2;
+  dueDate: string | null;
+}
+
+export interface TodoUpdatePayload {
+  id: string;
+  title: string;
+  contentHtml: string;
+  contentText: string;
+  priority: 0 | 1 | 2;
+  status: 0 | 1 | 2;
+  dueDate: string | null;
+  completedAt: string | null;
+}
+
+export interface CanvasFolderRecord {
+  id: string;
+  name: string;
+  canvasCount: number;
+  parentId: string | null;
+}
+
+export interface CanvasDocumentRecord {
+  id: string;
+  title: string;
+  description: string;
+  updatedAt: number;
+  folderId: string | null;
+  folderName: string | null;
+}
+
+export interface CanvasViewRecord {
+  x: number;
+  y: number;
+  zoom: number;
+}
+
+export interface CanvasContentRecord {
+  view: CanvasViewRecord;
+  items: unknown[];
 }
 
 export const backend = {
@@ -148,6 +207,43 @@ export const backend = {
     const picked = await open({ directory: true, multiple: false, title: "选择项目目录" });
     return typeof picked === "string" ? picked : null;
   },
+  pickImage: async () => {
+    const picked = await open({
+      directory: false,
+      multiple: false,
+      title: "选择图片",
+      filters: [{ name: "图片", extensions: ["png", "jpg", "jpeg", "gif", "webp"] }],
+    });
+    return typeof picked === "string" ? picked : null;
+  },
+  saveFile: async (title: string, defaultPath: string, filterName: string, extensions: string[]) => {
+    const picked = await save({
+      title,
+      defaultPath,
+      filters: [{ name: filterName, extensions }],
+    });
+    return typeof picked === "string" ? picked : null;
+  },
+  readImageDataUrl: (path: string) => invoke<string>("read_image_data_url", { path }),
+  todoList: () => invoke<TodoItemRecord[]>("todo_list"),
+  todoCreate: (input: TodoCreatePayload) => invoke<TodoItemRecord>("todo_create", { input }),
+  todoUpdate: (input: TodoUpdatePayload) => invoke<TodoItemRecord>("todo_update", { input }),
+  todoDelete: (id: string) => invoke<boolean>("todo_delete", { id }),
+  todoDeleteDone: () => invoke<number>("todo_delete_done"),
+  canvasListFolders: () => invoke<CanvasFolderRecord[]>("canvas_list_folders"),
+  canvasSaveFolder: (id: string | null, name: string, parentId: string | null) =>
+    invoke<string>("canvas_save_folder", { id, name, parentId }),
+  canvasDeleteFolderCascade: (folderIds: string[]) =>
+    invoke<void>("canvas_delete_folder_cascade", { folderIds }),
+  canvasList: () => invoke<CanvasDocumentRecord[]>("canvas_list"),
+  canvasSave: (id: string | null, title: string, description: string, folderId: string | null) =>
+    invoke<string>("canvas_save", { id, title, description, folderId }),
+  canvasDeleteMany: (ids: string[]) => invoke<void>("canvas_delete_many", { ids }),
+  canvasLoadContent: (id: string) => invoke<CanvasContentRecord>("canvas_load_content", { id }),
+  canvasSaveContent: (id: string, view: CanvasViewRecord, items: unknown[]) =>
+    invoke<void>("canvas_save_content", { id, view, items }),
+  canvasSaveExport: (path: string, content: string, isBase64: boolean) =>
+    invoke<void>("canvas_save_export", { path, content, isBase64 }),
 };
 
 export function toImageInput(dataUrl: string): ImageInput {
