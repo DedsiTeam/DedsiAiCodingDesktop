@@ -30,6 +30,7 @@ export function applyEvent(items: ChatItem[], e: AgentEvent, live: boolean): Cha
           ...last,
           text: last.text + e.text,
           images: e.image ? [...last.images, e.image] : last.images,
+          turnId: last.turnId ?? e.turnId ?? undefined,
         };
         return [...items.slice(0, -1), merged];
       }
@@ -39,6 +40,7 @@ export function applyEvent(items: ChatItem[], e: AgentEvent, live: boolean): Cha
         text: e.text,
         images: e.image ? [e.image] : [],
         messageId: e.messageId ?? undefined,
+        turnId: e.turnId ?? undefined,
       });
     }
     case "generatedImage": {

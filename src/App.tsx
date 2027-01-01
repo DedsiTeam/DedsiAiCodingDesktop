@@ -35,7 +35,6 @@ export default function App() {
   const [workspace, setWorkspace] = useState<OverlayWorkspace | null>(null);
   const [leavingWorkspace, setLeavingWorkspace] = useState<OverlayWorkspace | null>(null);
   const [workspaceEntered, setWorkspaceEntered] = useState(false);
-  const [activePane, setActivePane] = useState<string | null>(null);
   const all = Object.values(sessions);
   const running = all.filter((s) => s.status === "running");
   const waiting = all.filter((s) => s.status === "waiting");
@@ -375,8 +374,6 @@ export default function App() {
                 key={pane.id}
                 pane={pane}
                 dragging={dragging === pane.id}
-                selected={activePane === pane.id}
-                onActivate={() => setActivePane(pane.id)}
                 onDragStart={(e) => startDrag(pane.id, e)}
               />
             ))}

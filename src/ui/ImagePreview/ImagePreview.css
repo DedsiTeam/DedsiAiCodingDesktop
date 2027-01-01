@@ -2,25 +2,110 @@
   position: fixed;
   inset: 0;
   z-index: 110;
+  background: rgba(0, 0, 0, 0.62);
+  user-select: none;
+}
+
+.ui-image-preview__stage {
+  position: absolute;
+  inset: 0;
   display: grid;
   place-items: center;
-  background: rgba(0, 0, 0, 0.45);
+  overflow: hidden;
 }
 
 .ui-image-preview__img {
-  max-width: 90vw;
-  max-height: 90vh;
+  max-width: calc(100vw - 64px);
+  max-height: calc(100vh - 128px);
   object-fit: contain;
   border-radius: 0;
   border: 1px solid var(--line);
   background: var(--white);
+  transform-origin: center center;
+  cursor: zoom-in;
+  will-change: transform;
+}
+
+.ui-image-preview__img.is-animating {
+  transition: transform 0.16s ease-out;
+}
+
+.ui-image-preview__img.is-pannable {
+  cursor: grab;
+}
+
+.ui-image-preview__img.is-dragging {
+  cursor: grabbing;
 }
 
 .ui-image-preview__close {
   position: absolute;
-  top: 12px;
-  right: 12px;
-  z-index: 1;
+  top: 14px;
+  right: 14px;
+  z-index: 2;
+  width: 32px;
+  height: 32px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-pop);
+  color: var(--g700);
+}
+
+.ui-image-preview__close:hover:not(:disabled) {
+  background: var(--g50);
+  border-color: var(--g300);
+  color: var(--theme);
+}
+
+.ui-image-preview__toolbar {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 0;
+  box-shadow: var(--shadow-pop);
+}
+
+.ui-image-preview__percent {
+  min-width: 52px;
+  height: 28px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--g700);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 550;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.ui-image-preview__percent:hover {
+  background: var(--hover);
+  color: var(--theme);
+}
+
+.ui-image-preview__sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: var(--line);
+}
+
+.ui-image-preview__meta {
+  padding: 0 6px;
+  color: var(--g500);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .ui-preview-image {
@@ -29,7 +114,7 @@
   border: 0;
   background: none;
   line-height: 0;
-  cursor: pointer;
+  cursor: zoom-in;
 }
 
 .ui-preview-image img {
@@ -39,5 +124,5 @@
 .msg-images img,
 .attachment img,
 .ui-markdown .ui-preview-image {
-  cursor: pointer;
+  cursor: zoom-in;
 }

@@ -90,7 +90,7 @@ export type InteractionReply =
 export type ToolKind = "read" | "edit" | "run" | "search" | "other";
 
 export type ChatItem =
-  | { id: string; kind: "user"; text: string; images: string[]; messageId?: string }
+  | { id: string; kind: "user"; text: string; images: string[]; messageId?: string; turnId?: string }
   | { id: string; kind: "generatedImage"; src: string }
   | { id: string; kind: "assistant"; text: string; streaming?: boolean }
   | { id: string; kind: "thought"; text: string; streaming?: boolean }
@@ -197,7 +197,7 @@ export interface Pane {
 }
 
 export type AgentEvent =
-  | { type: "userMessage"; text: string; image: string | null; messageId: string | null }
+  | { type: "userMessage"; text: string; image: string | null; messageId: string | null; turnId?: string | null }
   | { type: "generatedImage"; id: string; src: string | null }
   | { type: "text"; text: string }
   | { type: "thought"; text: string }

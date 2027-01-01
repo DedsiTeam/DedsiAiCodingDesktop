@@ -269,22 +269,27 @@ fn restore_images(brain: &Path, history: &mut Vec<AgentEvent>) {
     let mut next = 0;
     let mut out = Vec::with_capacity(history.len());
     for event in history.drain(..) {
-        let AgentEvent::UserMessage { text, image, .. } = event else {
+        let AgentEvent::UserMessage { text, image, turn_id, .. } = event else {
             out.push(event);
             continue;
         };
         let found = turns[next..].iter().position(|(r, _)| r == text.trim());
         let Some(offset) = found else {
-            out.push(AgentEvent::UserMessage { text, image, message_id: None });
+            out.push(AgentEvent::UserMessage { text, image, message_id: None, turn_id });
             continue;
         };
         let index = next + offset;
         next = index + 1;
         let message_id = Some(format!("agy-{index}"));
-        out.push(AgentEvent::UserMessage { text, image, message_id: message_id.clone() });
+        out.push(AgentEvent::UserMessage { text, image, message_id: message_id.clone(), turn_id: turn_id.clone() });
         for name in &turns[index].1 {
             if let Some(url) = image_data_url(&uploads.join(name)) {
-                out.push(AgentEvent::UserMessage { text: String::new(), image: Some(url), message_id: message_id.clone() });
+                out.push(AgentEvent::UserMessage {
+                    text: String::new(),
+                    image: Some(url),
+                    message_id: message_id.clone(),
+                    turn_id: turn_id.clone(),
+                });
             }
         }
     }

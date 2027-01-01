@@ -421,7 +421,7 @@
   border-radius: 0;
 }
 .canvas-dock .ui-icon-btn.is-active {
-  background: rgba(255, 103, 0, 0.1);
+  background: var(--theme-soft);
   color: var(--theme);
 }
 .canvas-dock-sep {
@@ -970,7 +970,7 @@
 .canvas-marquee {
   position: absolute;
   border: 1px solid var(--theme);
-  background: rgba(255, 103, 0, 0.08);
+  background: var(--theme-soft);
   pointer-events: none;
   z-index: 1001;
 }

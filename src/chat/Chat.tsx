@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { ListTree } from "lucide-react";
 import { AGENTS, projectName, sessionCwd } from "../agents";
 import { useStore } from "../store";
@@ -52,8 +52,9 @@ function ProcessGroup({ items, sessionId }: { items: ChatItem[]; sessionId: stri
 }
 
 export function Chat({ session, paneId }: { session: Session; paneId: string }) {
-  const { send, loadSession } = useStore.getState();
+  const { send, loadSession, recall } = useStore.getState();
   const scrollRef = useRef<HTMLDivElement>(null);
+  const restoreRef = useRef<((item: { text: string; images: string[] }) => void) | null>(null);
   const stick = useRef(true);
 
   useEffect(() => {
@@ -81,6 +82,34 @@ export function Chat({ session, paneId }: { session: Session; paneId: string }) 
     stick.current = true;
     void send(session.id, text, images);
   };
+
+  let lastUserItem: Extract<ChatItem, { kind: "user" }> | undefined;
+  for (let i = session.items.length - 1; i >= 0; i--) {
+    const it = session.items[i];
+    if (it.kind === "user") {
+      lastUserItem = it;
+      break;
+    }
+  }
+  const canRecallLast =
+    session.loaded &&
+    !!lastUserItem &&
+    (session.status === "idle" || session.status === "done" || session.activePrompt === lastUserItem.id);
+
+  const recallLabel = session.recalling
+    ? "正在撤回…"
+    : session.agent === "codex" || !session.remoteId
+      ? "撤回并重新编辑（不还原文件）"
+      : session.activePrompt === lastUserItem?.id
+        ? "停止并重新编辑（保留历史记录）"
+        : "撤回并重新编辑（保留历史记录）";
+
+  const handleRecall = useCallback(
+    (item: Extract<ChatItem, { kind: "user" }>) => {
+      if (recall(session.id, item.id)) restoreRef.current?.(item);
+    },
+    [recall, session.id],
+  );
 
   const last = session.items[session.items.length - 1];
   const pending =
@@ -119,7 +148,14 @@ export function Chat({ session, paneId }: { session: Session; paneId: string }) 
               block.kind === "process" ? (
                 <ProcessGroup key={block.id} items={block.items} sessionId={session.id} />
               ) : (
-                <ChatItemView key={block.item.id} item={block.item} sessionId={session.id} />
+                <ChatItemView
+                  key={block.item.id}
+                  item={block.item}
+                  sessionId={session.id}
+                  onRecall={canRecallLast && block.item.id === lastUserItem?.id ? handleRecall : undefined}
+                  recallLabel={recallLabel}
+                  recalling={session.recalling}
+                />
               ),
             )}
             {pending && (
@@ -131,7 +167,7 @@ export function Chat({ session, paneId }: { session: Session; paneId: string }) 
           </div>
         )}
       </div>
-      <Composer paneId={paneId} session={session} onSend={submit} />
+      <Composer paneId={paneId} session={session} onSend={submit} restoreRef={restoreRef} />
     </div>
   );
 }

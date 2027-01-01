@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, Folder, FolderOpen, Trash2 } from "lucide-react";
+import { Folder, FolderOpen, Trash2 } from "lucide-react";
 import { useWorktree } from "./useWorktree";
 import { AGENT_LIST } from "../agents";
 import { backend } from "../backend";
@@ -105,12 +105,7 @@ export function PaneSetup({ pane, onDone, onCancel }: { pane: Pane; onDone: () =
                 selected={path === p.path}
                 onClick={() => !busy && selectProject(p.path)}
                 onDoubleClick={() => ready && !isolated && open(p.path)}
-                extra={
-                  <>
-                    {count > 0 && <span className="count">{count} 个会话</span>}
-                    {path === p.path && <Check size={14} />}
-                  </>
-                }
+                extra={count > 0 ? <span className="count">{count} 个会话</span> : undefined}
                 actions={
                   <IconButton
                     size="sm"

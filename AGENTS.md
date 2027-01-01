@@ -9,11 +9,12 @@
 - 所有表面均使用不透明纯色填充，依靠明度对比与 `1px` 细边框建立层次。
 
 ### 2. 色彩体系（统一维护于 `src/ui/theme.css`）
-- **主题色（与图标保持一致，不可更改）**：
-  - 主色：`--theme: #ff6700`
-  - 悬停：`--theme-hover: #f06000`
-  - 深色主题文本：`--theme-text: #983900`
-  - 主题浅描边：`--theme-line: rgba(255, 103, 0, 0.42)`
+- **主题色（默认小米橙，支持在「设置 → UI 设置」中由用户自定义，派生变量自动更新）**：
+  - 默认主色：`--theme: #ff6700`
+  - 默认悬停：`--theme-hover: #f06000`
+  - 默认深色主题文本：`--theme-text: #983900`
+  - 默认主题浅描边：`--theme-line: rgba(255, 103, 0, 0.42)`
+  - 默认主题浅底色：`--theme-soft: rgba(255, 103, 0, 0.10)`
 - **背景色**：
   - 页面画布与窗口背景：`--bg: #f5f5f5`（同时保持 `src-tauri/tauri.conf.json` 中 `backgroundColor` 为 `#f5f5f5`）
   - 卡片与主容器背景：`--white: #ffffff`
@@ -28,7 +29,7 @@
 - 仅语义上天然为圆形的小型控件可保留圆角：状态指示点（`.ui-indicator`、`.terminal-running::after`）、开关控件（`.ui-switch`）、单选圆点（`.ui-options__box`）与头像（`.ui-avatar`）。
 
 ### 4. 层级与关键区域布局
-- **主窗格（`.ui-surface.pane`）**：纯白 `#ffffff` 背景 + `1px solid var(--line)` 边框、无阴影；当前操作中的窗格（`.is-selected`）边框切换为 `var(--theme)`；全屏单窗格模式保持无边框。
+- **主窗格（`.ui-surface.pane`）**：纯白 `#ffffff` 背景 + `1px solid var(--line)` 边框、无阴影；全屏单窗格模式保持无边框。
 - **浮层容器**（弹窗、下拉菜单、悬浮卡片、Toast、斜杠/提及菜单、终端搜索框）：纯白 `#ffffff` 背景 + `1px solid var(--line)` 边框 + 柔和外阴影 `--shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.12)`。
 - **左侧导航栏（`.topbar`）**：`60px` 宽纯白 `#ffffff` 背景 + 右侧 `1px solid var(--hair)` 分割线；图标按钮默认无底色，悬停与展开/激活态使用 `rgba(28, 28, 30, 0.08)` 背景与 `var(--theme)` 图标色。
 - **聊天区**：用户消息气泡使用 `#f5f5f5` 直角块并保持上下 `2rem` 间距；助手回复保持无底板、无边框的纯文本排版。

@@ -5,7 +5,10 @@ import "./ui";
 import App from "./App";
 import { startNotifications } from "./notify";
 import { useStore } from "./store";
+import { initTheme } from "./theme";
 import "./styles.css";
+
+initTheme();
 
 if (import.meta.env.DEV) {
   document.title = "DedsiAiCodingDesktop Dev";

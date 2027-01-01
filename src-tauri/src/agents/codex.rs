@@ -696,6 +696,7 @@ fn tool_event(item: &Value, started: bool) -> Option<AgentEvent> {
 fn history_of(thread: &Value) -> Vec<AgentEvent> {
     let mut history = Vec::new();
     for turn in thread["turns"].as_array().into_iter().flatten() {
+        let turn_id = turn["id"].as_str().map(str::to_owned);
         for item in turn["items"].as_array().into_iter().flatten() {
             match item["type"].as_str() {
                 Some("userMessage") => {
@@ -725,13 +726,19 @@ fn history_of(thread: &Value) -> Vec<AgentEvent> {
                         }
                     }
                     if images.is_empty() {
-                        history.push(AgentEvent::UserMessage { text, image: None, message_id: item["id"].as_str().map(str::to_owned) });
+                        history.push(AgentEvent::UserMessage {
+                            text,
+                            image: None,
+                            message_id: item["id"].as_str().map(str::to_owned),
+                            turn_id: turn_id.clone(),
+                        });
                     } else {
                         for (index, image) in images.into_iter().enumerate() {
                             history.push(AgentEvent::UserMessage {
                                 text: if index == 0 { text.clone() } else { String::new() },
                                 image: Some(image),
                                 message_id: item["id"].as_str().map(str::to_owned),
+                                turn_id: turn_id.clone(),
                             });
                         }
                     }

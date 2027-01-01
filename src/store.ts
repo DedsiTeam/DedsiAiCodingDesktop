@@ -70,7 +70,7 @@ interface State {
   send: (id: string, text: string, images: string[]) => Promise<void>;
   sendQueued: (id: string) => void;
   removeQueued: (sessionId: string, queuedId: string) => void;
-  recall: (id: string, promptId: string) => void;
+  recall: (id: string, promptId: string) => boolean;
   stop: (id: string) => Promise<void>;
   noteSession: (id: string, text: string, error?: boolean) => void;
   runAgentAction: (id: string, action: "compact" | "review", argument?: string) => Promise<void>;
@@ -845,7 +845,12 @@ export const useStore = create<State>((set, get) => {
         starting.delete(id);
         const sent = backend.send(s.agent, remoteId, text, images.map(toImageInput));
         dispatched.set(prompt, { sent });
-        await sent;
+        const turnId = await sent;
+        if (turnId) {
+          patchSession(id, (cur) => ({
+            items: cur.items.map((it) => (it.id === prompt && it.kind === "user" ? { ...it, turnId } : it)),
+          }));
+        }
       } catch (e) {
         clearDispatch(prompt);
         const current = get().sessions[id];
@@ -908,25 +913,65 @@ export const useStore = create<State>((set, get) => {
 
     recall: (id, prompt) => {
       const s = get().sessions[id];
-      if (!s || s.recalling || s.activePrompt !== prompt) return;
+      if (!s || s.recalling) return false;
+      if (s.activePrompt === prompt) {
+        patchSession(id, () => ({ recalling: true }));
+        // During session creation send() will skip dispatch altogether.
+        const request = dispatched.get(prompt);
+        const remoteId = s.remoteId;
+        if (!request || !remoteId) return true;
+        const cancelFailed = (e: unknown) => {
+          if (!dispatched.has(prompt)) return;
+          patchSession(id, () => ({ recalling: false }));
+          fail(e);
+        };
+        void request.sent.then(() => {
+          if (!dispatched.has(prompt)) return;
+          request.timer = setTimeout(() => cancelFailed("尚未收到停止确认，请检查当前任务"), 15000);
+          void backend.cancel(s.agent, remoteId).catch((e) => {
+            clearTimeout(request.timer);
+            cancelFailed(e);
+          });
+        }, () => { /* send() handles dispatch failures */ });
+        return true;
+      }
+      if ((s.status !== "idle" && s.status !== "done") || s.activePrompt) return false;
+      let lastUserIndex = -1;
+      for (let i = s.items.length - 1; i >= 0; i--) {
+        if (s.items[i].kind === "user") {
+          lastUserIndex = i;
+          break;
+        }
+      }
+      if (lastUserIndex < 0) return false;
+      const target = s.items[lastUserIndex];
+      if (target.kind !== "user" || target.id !== prompt) return false;
+
       patchSession(id, () => ({ recalling: true }));
-      // During session creation send() will skip dispatch altogether.
-      const request = dispatched.get(prompt);
-      const remoteId = s.remoteId;
-      if (!request || !remoteId) return;
-      const cancelFailed = (e: unknown) => {
-        if (!dispatched.has(prompt)) return;
-        patchSession(id, () => ({ recalling: false }));
-        fail(e);
-      };
-      void request.sent.then(() => {
-        if (!dispatched.has(prompt)) return;
-        request.timer = setTimeout(() => cancelFailed("尚未收到停止确认，请检查当前任务"), 15000);
-        void backend.cancel(s.agent, remoteId).catch((e) => {
-          clearTimeout(request.timer);
-          cancelFailed(e);
+      void (async () => {
+        let warning: string | undefined;
+        try {
+          if (s.remoteId) {
+            if (target.turnId) await backend.revertTurn(s.agent, s.remoteId, target.turnId);
+            else warning = "消息已放回输入框，当前 Agent 保留了对话记录";
+          }
+        } catch (e) {
+          warning = "消息已放回输入框，撤回历史记录失败：" + message(e);
+        }
+        patchSession(id, (cur) => {
+          const index = cur.items.findIndex((it) => it.id === prompt);
+          const items = warning || index < 0 ? settle(cur.items) : cur.items.slice(0, index);
+          if (warning) {
+            const tail = items[items.length - 1];
+            if (!(tail?.kind === "notice" && tail.text === warning)) {
+              items.push({ id: uid("n"), kind: "notice", text: warning });
+            }
+          }
+          const title = !items.length && !cur.renamed ? "新会话" : cur.title;
+          return { items, title, status: "idle", recalling: false };
         });
-      }, () => { /* send() handles dispatch failures */ });
+      })();
+      return true;
     },
 
     stop: async (id) => {

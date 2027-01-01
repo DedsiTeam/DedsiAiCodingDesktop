@@ -12,10 +12,6 @@ const ACCENT: Record<AgentId, string> = {
   codex: "#10a37f",
 };
 
-const QUOTA_TITLE: Partial<Record<AgentId, string>> = {
-  codex: "ChatGPT",
-};
-
 const levelColor = (left: number, accent: string) => (left <= 15 ? "#e5484d" : left <= 40 ? "#f59e0b" : accent);
 
 interface Entry {
@@ -36,7 +32,7 @@ function resetText(at: number | null) {
 function QuotaSection({ agent, entry }: { agent: Agent; entry?: Entry }) {
   const q = entry?.data;
   const accent = ACCENT[agent.id];
-  const title = QUOTA_TITLE[agent.id] ?? agent.name;
+  const title = agent.name;
   return (
     <section
       className="quota-section"

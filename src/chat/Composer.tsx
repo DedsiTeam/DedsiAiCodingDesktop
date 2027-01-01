@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { ArrowUp, Brain, Cpu, ImagePlus, ListTodo, ShieldCheck, SlidersHorizontal, Square, Undo2, X } from "lucide-react";
 import { AGENTS, sessionCwd } from "../agents";
 import { backend, type TodoItemRecord } from "../backend";
@@ -42,7 +42,17 @@ const queuedPreview = (text: string, images: string[]) => {
   return images.length ? "图片" : "";
 };
 
-export function Composer({ session, paneId, onSend }: { paneId: string; session: Session; onSend: (text: string, images: string[]) => void }) {
+export function Composer({
+  session,
+  paneId,
+  onSend,
+  restoreRef,
+}: {
+  paneId: string;
+  session: Session;
+  onSend: (text: string, images: string[]) => void;
+  restoreRef?: MutableRefObject<((item: { text: string; images: string[] }) => void) | null>;
+}) {
   const { stop, recall, sendQueued, removeQueued, setModel, setMode, setEffort, setPermission, setError } = useStore.getState();
   const agent = AGENTS[session.agent];
   const { config } = session;
@@ -84,7 +94,7 @@ export function Composer({ session, paneId, onSend }: { paneId: string; session:
     return () => window.removeEventListener("terminal-selection", insert);
   }, [paneId]);
 
-  const restore = (item: { text: string; images: string[] }) => {
+  const restore = useCallback((item: { text: string; images: string[] }) => {
     setText((current) => [item.text, current].filter(Boolean).join("\n\n"));
     setImages((current) => [...item.images, ...current]);
     requestAnimationFrame(() => {
@@ -93,7 +103,15 @@ export function Composer({ session, paneId, onSend }: { paneId: string; session:
       field?.setSelectionRange(item.text.length, item.text.length);
       setCaret(item.text.length);
     });
-  };
+  }, []);
+
+  useEffect(() => {
+    if (!restoreRef) return;
+    restoreRef.current = restore;
+    return () => {
+      if (restoreRef.current === restore) restoreRef.current = null;
+    };
+  }, [restore, restoreRef]);
 
   const busy = session.status === "running" || session.status === "waiting";
   const hasDraft = text.trim().length > 0 || images.length > 0 || attachedTodos.length > 0;
@@ -683,8 +701,7 @@ export function Composer({ session, paneId, onSend }: { paneId: string; session:
                   onClick={() => {
                     const item = session.items.find((it) => it.id === session.activePrompt);
                     if (item?.kind !== "user") return;
-                    recall(session.id, item.id);
-                    restore(item);
+                    if (recall(session.id, item.id)) restore(item);
                   }}
                 />
               )}

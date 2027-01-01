@@ -439,16 +439,13 @@
   flex-direction: column;
   overflow: hidden;
   border-radius: 0;
-  transition: opacity 0.15s, border-color 0.15s;
+  transition: opacity 0.15s;
 }
 .ui-surface.pane {
   border-radius: 0;
   border-color: var(--line);
   background: var(--white);
   box-shadow: none;
-}
-.ui-surface.pane.is-selected {
-  border-color: var(--theme);
 }
 .pane.dragging {
   opacity: 0.7;
@@ -464,8 +461,7 @@
 .is-fullscreen .pane-row.layout-single {
   padding: 0;
 }
-.layout-single .pane,
-.layout-single .ui-surface.pane.is-selected {
+.layout-single .pane {
   flex: 1;
   width: auto;
   border: 0;
@@ -830,6 +826,12 @@ body:has(.hidden-panes) .ui-toast {
 }
 .msg-copy-user {
   margin-left: 0;
+  margin-right: -4px;
+}
+.msg-actions-user {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
   margin-right: -4px;
 }
 

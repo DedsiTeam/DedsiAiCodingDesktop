@@ -106,7 +106,7 @@
 }
 .todo-filter-tab.is-active .todo-filter-count {
   color: var(--theme-text);
-  background: rgba(255, 103, 0, 0.1);
+  background: var(--theme-soft);
 }
 
 .todo-body {

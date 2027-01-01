@@ -423,9 +423,9 @@ impl Inner {
                         c["mimeType"].as_str().unwrap_or("image/png"),
                         c["data"].as_str().unwrap_or_default()
                     );
-                    Some(AgentEvent::UserMessage { text: String::new(), image: Some(image), message_id })
+                    Some(AgentEvent::UserMessage { text: String::new(), image: Some(image), message_id, turn_id: None })
                 } else {
-                    text_of(c).map(|text| AgentEvent::UserMessage { text, image: None, message_id })
+                    text_of(c).map(|text| AgentEvent::UserMessage { text, image: None, message_id, turn_id: None })
                 }
             }
             "tool_call" | "tool_call_update" => u["toolCallId"].as_str().map(|id| AgentEvent::Tool {

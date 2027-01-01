@@ -11,6 +11,7 @@ import {
   Search,
   ShieldAlert,
   Terminal,
+  Undo2,
   Wrench,
   X,
 } from "lucide-react";
@@ -19,7 +20,7 @@ import { sessionCwd } from "../agents";
 import { useStore } from "../store";
 import type { ChatItem, PermissionOption } from "../types";
 import { resolveLocalPath } from "../paths";
-import { Button, CodeBlock, Collapsible, CopyButton, DiffView, Indicator, Markdown, PreviewImage, Surface, cx, parseDiff } from "../ui";
+import { Button, CodeBlock, Collapsible, CopyButton, DiffView, IconButton, Indicator, Markdown, PreviewImage, Surface, cx, parseDiff } from "../ui";
 import { PlanApprovalCard, QuestionCard } from "./Interaction";
 
 const TOOL_ICON = { read: FileText, edit: PencilLine, run: Terminal, search: Search, other: Wrench };
@@ -69,7 +70,19 @@ function PathTitle({ path, basePath }: { path: string; basePath?: string | null 
   );
 }
 
-export const ChatItemView = memo(function ChatItemView({ item, sessionId }: { item: ChatItem; sessionId: string }) {
+export const ChatItemView = memo(function ChatItemView({
+  item,
+  sessionId,
+  onRecall,
+  recallLabel,
+  recalling,
+}: {
+  item: ChatItem;
+  sessionId: string;
+  onRecall?: (item: Extract<ChatItem, { kind: "user" }>) => void;
+  recallLabel?: string;
+  recalling?: boolean;
+}) {
   const projectPath = useStore((s) => {
     const session = s.sessions[sessionId];
     return session ? sessionCwd(session) : undefined;
@@ -92,7 +105,20 @@ export const ChatItemView = memo(function ChatItemView({ item, sessionId }: { it
               </Markdown>
             </div>
           )}
-          {item.text.trim() && <CopyButton className="msg-copy msg-copy-user" label="复制消息" text={item.text} />}
+          {(onRecall || item.text.trim()) && (
+            <div className="msg-actions-user">
+              {onRecall && (
+                <IconButton
+                  size="sm"
+                  label={recallLabel ?? "撤回并重新编辑"}
+                  icon={<Undo2 size={13} />}
+                  disabled={recalling}
+                  onClick={() => onRecall(item)}
+                />
+              )}
+              {item.text.trim() && <CopyButton label="复制消息" text={item.text} />}
+            </div>
+          )}
         </div>
       );
     case "generatedImage":

@@ -145,7 +145,7 @@ pub struct PermissionOption {
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum AgentEvent {
-    UserMessage { text: String, image: Option<String>, message_id: Option<String> },
+    UserMessage { text: String, image: Option<String>, message_id: Option<String>, turn_id: Option<String> },
     GeneratedImage { id: String, src: Option<String> },
     Text { text: String },
     Thought { text: String },
