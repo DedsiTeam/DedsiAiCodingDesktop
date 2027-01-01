@@ -7,9 +7,9 @@ import { AGENT_LIST, AGENTS } from "./agents";
 import { getDefaultAi, resolveDefaultAi, setDefaultAi } from "./aiSettings";
 import { backend } from "./backend";
 import { useStore } from "./store";
-import { DEFAULT_THEME_COLOR, THEME_PRESETS, getThemeColor, normalizeHex, resetThemeColor, setThemeColor } from "./theme";
+import { DEFAULT_THEME_COLOR, DEFAULT_THEME_NAME, THEME_PRESETS, getThemeColor, normalizeHex, resetThemeColor, setThemeColor } from "./theme";
 import type { AgentId } from "./types";
-import { Button, IconButton, cx } from "./ui";
+import { Button, IconButton, Indicator, cx } from "./ui";
 import "./SettingsPanel.css";
 
 interface CliStatus {
@@ -80,7 +80,7 @@ function UiSettingsSection() {
         <div className="settings-card-head">
           <div>
             <strong className="settings-card-title">主题色</strong>
-            <p className="settings-card-desc">自定义全局强调色（按钮、导航激活态、输入框聚焦边框等），默认为小米橙。</p>
+            <p className="settings-card-desc">自定义全局强调色（按钮、导航激活态、输入框聚焦边框等），默认为{DEFAULT_THEME_NAME}。</p>
           </div>
           <span className="theme-current-code">{color.toUpperCase()}</span>
         </div>
@@ -386,30 +386,79 @@ export function SettingsWorkspace({
                     重新检测
                   </Button>
                 </div>
-                {AGENT_LIST.map(({ id, name }) => {
-                  const { version, latest, message, error } = statuses[id] ?? {};
-                  const status = version
-                    ? [`已安装 · v${version}`, error || message].filter(Boolean).join(" · ")
-                    : error || (version === null ? "未安装" : "检测中…");
-                  return (
-                    <div className="settings-cli" key={id}>
-                      <strong>{name}</strong>
-                      <span aria-live="polite" className={error ? "settings-error" : undefined} title={status}>
-                        {status}
-                      </span>
-                      {version && latest && (
-                        <Button
-                          size="sm"
-                          icon={<ArrowUpCircle size={14} />}
-                          aria-label={`更新 ${name}`}
-                          onClick={() => update(id, version)}
+                <div className="settings-cli-list">
+                  {AGENT_LIST.map(({ id, name }) => {
+                    const { version, latest, checking, updating, message, error } = statuses[id] ?? {};
+                    const itemBusy = Boolean(checking || updating);
+                    const subtitle = error
+                      ? error
+                      : updating
+                        ? "正在更新到最新版本…"
+                        : version
+                          ? "已安装本地 CLI"
+                          : version === null
+                            ? "未检测到本地命令行工具"
+                            : "正在检测本地 CLI…";
+
+                    return (
+                      <div className="settings-cli" key={id}>
+                        <div className="settings-cli-icon">
+                          <AgentMark agent={id} size={20} />
+                        </div>
+                        <strong className="settings-cli-name">{name}</strong>
+                        <div className="settings-cli-ver-col">
+                          {version ? <span className="settings-cli-version">v{version}</span> : <span className="settings-cli-dash">-</span>}
+                        </div>
+                        <span
+                          aria-live="polite"
+                          className={cx("settings-cli-sub", error && "settings-error")}
+                          title={subtitle}
                         >
-                          更新
-                        </Button>
-                      )}
-                    </div>
-                  );
-                })}
+                          {subtitle}
+                        </span>
+                        <div className="settings-cli-status-col">
+                          {itemBusy ? (
+                            <span className="settings-cli-badge">
+                              <Indicator variant="loading" />
+                              <span>{updating ? "更新中…" : "检测中…"}</span>
+                            </span>
+                          ) : version && latest ? (
+                            <Button
+                              size="sm"
+                              variant="primary"
+                              icon={<ArrowUpCircle size={13} />}
+                              aria-label={`更新 ${name}`}
+                              onClick={() => update(id, version)}
+                            >
+                              更新至 v{latest}
+                            </Button>
+                          ) : version && !error ? (
+                            <span className="settings-cli-badge is-ok">
+                              <Check size={12} strokeWidth={2.5} />
+                              <span>{message || "已是最新版"}</span>
+                            </span>
+                          ) : error ? (
+                            <span className="settings-cli-badge is-error">检测异常</span>
+                          ) : (
+                            <span className="settings-cli-badge is-muted">未安装</span>
+                          )}
+                        </div>
+                        <IconButton
+                          className="settings-cli-refresh"
+                          size="sm"
+                          label={`重新检测 ${name}`}
+                          disabled={itemBusy}
+                          icon={<RefreshCw size={13} />}
+                          onClick={() => {
+                            if (itemBusy) return;
+                            setStatus(id, { version, checking: true });
+                            void check(id, version ?? undefined);
+                          }}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
                 {AGENT_LIST.some(({ id }) => statuses[id]?.latest) && (
                   <small className="settings-note">更新可能中断正在运行的任务，建议等任务结束后再更新。</small>
                 )}

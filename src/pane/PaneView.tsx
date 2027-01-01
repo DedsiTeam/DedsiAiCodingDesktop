@@ -84,7 +84,6 @@ export function PaneView({
         ) : (
           <div className="pane-title">
             <strong>新面板</strong>
-            <span>选择 Agent 和项目</span>
           </div>
         )}
 

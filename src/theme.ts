@@ -1,4 +1,5 @@
-export const DEFAULT_THEME_COLOR = "#ff6700";
+export const DEFAULT_THEME_COLOR = import.meta.env.DEV ? "#0052d9" : "#ff6700";
+export const DEFAULT_THEME_NAME = import.meta.env.DEV ? "腾讯蓝" : "小米橙";
 
 const STORAGE_KEY = "dedsi:theme-color";
 
@@ -54,7 +55,7 @@ function darken(hex: string, amount: number): string {
 }
 
 function deriveTokens(hex: string) {
-  if (hex === DEFAULT_THEME_COLOR) {
+  if (hex === "#ff6700") {
     return {
       theme: "#ff6700",
       hover: "#f06000",

@@ -1330,6 +1330,16 @@ body:has(.hidden-panes) .ui-toast {
   gap: 4px;
   margin-bottom: 10px;
 }
+.project-item {
+  display: flex;
+  align-items: center;
+  padding-right: 8px;
+}
+.project-item .ui-list-item__main {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 8px 10px 12px;
+}
 .project-item.is-selected {
   border-color: var(--theme-line);
 }
@@ -1343,12 +1353,29 @@ body:has(.hidden-panes) .ui-toast {
   text-overflow: ellipsis;
 }
 .project-item.has-actions .ui-list-item__desc {
-  padding-right: 28px;
+  padding-right: 0;
+}
+.project-item .ui-list-item__actions {
+  position: static;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  margin-left: 4px;
 }
 .count {
   flex: none;
+  padding: 2px 7px;
   font-size: 11px;
-  color: var(--g500);
+  line-height: 1.4;
+  color: var(--g600);
+  background: var(--g100);
+  border: 1px solid var(--hair);
+  white-space: nowrap;
+}
+.project-item.is-selected .count {
+  color: var(--theme-text);
+  background: var(--theme-soft);
+  border-color: var(--theme-line);
 }
 .setup-row {
   display: flex;
@@ -1491,8 +1518,7 @@ body:has(.hidden-panes) .ui-toast {
   min-width: 0;
   margin: 14px 0 0;
   border: 0;
-  border-top: 1px solid var(--hair);
-  padding: 10px 0 0;
+  padding: 0;
   font-size: 13px;
 }
 .tree-settings .setup-row > span:first-child {
