@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { ListTree } from "lucide-react";
 import { AGENTS, projectName, sessionCwd } from "../agents";
 import { useStore } from "../store";
@@ -53,8 +53,10 @@ function ProcessGroup({ items, sessionId }: { items: ChatItem[]; sessionId: stri
 
 export function Chat({ session, paneId }: { session: Session; paneId: string }) {
   const { send, loadSession, recall } = useStore.getState();
+  const chatRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const restoreRef = useRef<((item: { text: string; images: string[] }) => void) | null>(null);
+  const pendingLaunchRef = useRef<{ x: number; y: number; prevUserId?: string } | null>(null);
   const stick = useRef(true);
 
   useEffect(() => {
@@ -78,11 +80,6 @@ export function Chat({ session, paneId }: { session: Session; paneId: string }) 
     if (el) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
   };
 
-  const submit = (text: string, images: string[]) => {
-    stick.current = true;
-    void send(session.id, text, images);
-  };
-
   let lastUserItem: Extract<ChatItem, { kind: "user" }> | undefined;
   for (let i = session.items.length - 1; i >= 0; i--) {
     const it = session.items[i];
@@ -91,6 +88,62 @@ export function Chat({ session, paneId }: { session: Session; paneId: string }) 
       break;
     }
   }
+
+  useEffect(() => {
+    pendingLaunchRef.current = null;
+  }, [session.id]);
+
+  useLayoutEffect(() => {
+    const origin = pendingLaunchRef.current;
+    if (!origin || !lastUserItem || lastUserItem.id === origin.prevUserId) return;
+    pendingLaunchRef.current = null;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    const scroll = scrollRef.current;
+    if (!scroll) return;
+    if (stick.current) scroll.scrollTop = scroll.scrollHeight;
+
+    const node = scroll.querySelector<HTMLElement>(`[data-msg-id="${CSS.escape(lastUserItem.id)}"]`);
+    if (!node) return;
+    const target = node.getBoundingClientRect();
+    const rawDx = origin.x - target.left;
+    const rawDy = origin.y - target.top;
+    const dx = rawDx < 0 ? Math.max(-280, Math.min(rawDx, -24)) : Math.min(80, rawDx);
+    const dy = Math.max(28, Math.min(rawDy, 220));
+
+    node.animate(
+      [
+        { transform: `translate3d(${dx}px, ${dy}px, 0) scale(0.92)`, opacity: 0.25 },
+        { transform: "translate3d(0, 0, 0) scale(1)", opacity: 1 },
+      ],
+      {
+        duration: 520,
+        easing: "cubic-bezier(0.16, 1, 0.3, 1)",
+      },
+    );
+
+    const actions = node.querySelector<HTMLElement>(".msg-actions-user");
+    actions?.animate(
+      [
+        { opacity: 0 },
+        { opacity: 0, offset: 0.55 },
+        { opacity: 1 },
+      ],
+      { duration: 520, easing: "ease-out" },
+    );
+  }, [lastUserItem?.id]);
+
+  const submit = (text: string, images: string[]) => {
+    stick.current = true;
+    if (session.status !== "running" && session.status !== "waiting") {
+      const field = chatRef.current?.querySelector<HTMLElement>(".composer textarea");
+      const rect = field?.getBoundingClientRect();
+      if (rect) {
+        pendingLaunchRef.current = { x: rect.left + 12, y: rect.top + 8, prevUserId: lastUserItem?.id };
+      }
+    }
+    void send(session.id, text, images);
+  };
   const canRecallLast =
     session.loaded &&
     !!lastUserItem &&
@@ -120,7 +173,7 @@ export function Chat({ session, paneId }: { session: Session; paneId: string }) 
       (isInteraction(last) && !!last.decision));
 
   return (
-    <div className="chat">
+    <div className="chat" ref={chatRef}>
       <div className="chat-scroll" ref={scrollRef} onScroll={onScroll}>
         {!session.loaded ? (
           <div className="chat-empty">

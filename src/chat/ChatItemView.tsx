@@ -90,7 +90,7 @@ export const ChatItemView = memo(function ChatItemView({
   switch (item.kind) {
     case "user":
       return (
-        <div className="msg-user">
+        <div className="msg-user" data-msg-id={item.id}>
           {item.images.length > 0 && (
             <div className="msg-images">
               {item.images.map((src, i) => (

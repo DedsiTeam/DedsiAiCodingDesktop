@@ -68,15 +68,17 @@ export function PaneView({
                   </span>
                 )}
               </strong>
-              <span className="pane-sub">
-                <Badge className="agent-tag">{AGENTS[pane.agent!].name}</Badge>
-                {session && session.status !== "idle" && (
+              {session && session.status !== "idle" && (
+                <span className="pane-sub">
                   <em className={`pane-state ${session.status}`}>
                     <StatusDot status={session.status} />
                     {STATUS_LABEL[session.status]}
                   </em>
-                )}
-              </span>
+                </span>
+              )}
+            </div>
+            <div className="pane-agent-center">
+              <Badge className="agent-tag">{AGENTS[pane.agent!].name}</Badge>
             </div>
           </>
         ) : (

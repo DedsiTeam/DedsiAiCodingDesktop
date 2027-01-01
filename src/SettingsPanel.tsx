@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowUpCircle, Cable, Check, Palette, RefreshCw, RotateCcw, Settings, SquareTerminal, X } from "lucide-react";
+import { ArrowUpCircle, Bot, Cable, Check, Palette, RefreshCw, RotateCcw, Settings, SquareTerminal, X } from "lucide-react";
+import { AgentMark } from "./components/Agent";
 import { RailIcon } from "./components/RailIcon";
 import { McpPanel } from "./McpPanel";
-import { AGENT_LIST } from "./agents";
+import { AGENT_LIST, AGENTS } from "./agents";
+import { getDefaultAi, resolveDefaultAi, setDefaultAi } from "./aiSettings";
 import { backend } from "./backend";
+import { useStore } from "./store";
 import { DEFAULT_THEME_COLOR, THEME_PRESETS, getThemeColor, normalizeHex, resetThemeColor, setThemeColor } from "./theme";
 import type { AgentId } from "./types";
 import { Button, IconButton, cx } from "./ui";
@@ -22,10 +25,11 @@ export function SettingsRailButton({ open, onToggle }: { open: boolean; onToggle
   return <IconButton label="设置" active={open} icon={<RailIcon name="settings" />} onClick={onToggle} />;
 }
 
-type SettingsPage = "ui" | "cli" | "mcp";
+type SettingsPage = "ui" | "ai" | "cli" | "mcp";
 
 const PAGE_TITLE: Record<SettingsPage, string> = {
   ui: "UI 设置",
+  ai: "AI",
   cli: "CLI 管理",
   mcp: "MCP 连接器",
 };
@@ -138,6 +142,112 @@ function UiSettingsSection() {
   );
 }
 
+function AiSettingsSection({
+  statuses,
+  busy,
+  onRefresh,
+}: {
+  statuses: Partial<Record<AgentId, CliStatus>>;
+  busy: boolean;
+  onRefresh: () => void;
+}) {
+  const storeAvailable = useStore((s) => s.available);
+  const [savedDefault, setSavedDefault] = useState<AgentId | null>(() => getDefaultAi());
+
+  const isAvailable = (id: AgentId) => {
+    const st = statuses[id];
+    if (st && st.version !== undefined) return Boolean(st.version);
+    return storeAvailable.includes(id);
+  };
+
+  const availableIds = AGENT_LIST.map((a) => a.id).filter(isAvailable);
+  const activeDefault =
+    savedDefault && availableIds.includes(savedDefault) ? savedDefault : resolveDefaultAi(availableIds);
+  const savedUnavailable = Boolean(savedDefault && !availableIds.includes(savedDefault));
+
+  const choose = (id: AgentId) => {
+    if (!isAvailable(id)) return;
+    setDefaultAi(id);
+    setSavedDefault(id);
+  };
+
+  return (
+    <section aria-label="AI 设置">
+      <div className="settings-heading">
+        <strong>应用内 AI</strong>
+        <Button size="sm" icon={<RefreshCw size={13} />} disabled={busy} onClick={() => !busy && onRefresh()}>
+          重新检测
+        </Button>
+      </div>
+
+      <div className="settings-card">
+        <div className="settings-card-head">
+          <div>
+            <strong className="settings-card-title">默认 AI</strong>
+            <p className="settings-card-desc">选择应用内 AI 功能与新建面板默认使用的 Agent，仅已检测可用的 CLI 可选。</p>
+          </div>
+          <span className="theme-current-code">{activeDefault ? AGENTS[activeDefault].name : "暂无可用"}</span>
+        </div>
+
+        <div className="ai-agent-grid" role="radiogroup" aria-label="默认 AI 选择">
+          {AGENT_LIST.map(({ id, name }) => {
+            const st = statuses[id];
+            const ok = isAvailable(id);
+            const selected = activeDefault === id && ok;
+            const checking = st?.checking && st.version === undefined;
+            const statusText = checking
+              ? "检测中…"
+              : ok
+                ? st?.version
+                  ? `可用 · v${st.version}`
+                  : "可用"
+                : st?.error
+                  ? "检测失败"
+                  : "未安装 CLI";
+
+            return (
+              <button
+                key={id}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                disabled={!ok}
+                className={cx("ai-agent-card", selected && "is-active")}
+                onClick={() => choose(id)}
+              >
+                <div className="ai-agent-card-top">
+                  <AgentMark agent={id} size={26} />
+                  {selected && (
+                    <span className="ai-agent-badge">
+                      <Check size={11} strokeWidth={2.5} />
+                      默认
+                    </span>
+                  )}
+                </div>
+                <strong className="ai-agent-name">{name}</strong>
+                <span className={cx("ai-agent-status", ok && "is-ok")} title={statusText}>
+                  {statusText}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {savedUnavailable && (
+          <small className="settings-note">
+            原默认 AI（{AGENTS[savedDefault!].name}）当前不可用，已自动回退至可用项。
+          </small>
+        )}
+        {availableIds.length === 0 && !busy && (
+          <small className="settings-note settings-error">
+            未检测到可用的 AI CLI，请先在本地安装至少一个支持的命令行工具后点击「重新检测」。
+          </small>
+        )}
+      </div>
+    </section>
+  );
+}
+
 export function SettingsWorkspace({
   onClose,
   leaving = false,
@@ -226,6 +336,15 @@ export function SettingsWorkspace({
           </button>
           <button
             type="button"
+            className={cx("settings-nav-item", page === "ai" && "is-active")}
+            aria-current={page === "ai" ? "page" : undefined}
+            onClick={() => setPage("ai")}
+          >
+            <Bot size={15} />
+            <span>AI</span>
+          </button>
+          <button
+            type="button"
             className={cx("settings-nav-item", page === "cli" && "is-active")}
             aria-current={page === "cli" ? "page" : undefined}
             onClick={() => setPage("cli")}
@@ -255,6 +374,8 @@ export function SettingsWorkspace({
           <div className="settings-content">
             {page === "ui" ? (
               <UiSettingsSection />
+            ) : page === "ai" ? (
+              <AiSettingsSection statuses={statuses} busy={busy} onRefresh={refresh} />
             ) : page === "mcp" ? (
               <McpPanel />
             ) : (

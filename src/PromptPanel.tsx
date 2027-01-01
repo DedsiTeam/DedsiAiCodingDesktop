@@ -1,10 +1,26 @@
 import { useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { Check, CheckSquare, MessageSquareText, Pencil, Plus, Trash2, X } from "lucide-react";
+import { Check, CheckSquare, MessageSquareText, Pencil, Plus, Sparkles, Trash2, Undo2, X } from "lucide-react";
+import { AGENTS } from "./agents";
+import { resolveDefaultAi } from "./aiSettings";
+import { backend } from "./backend";
 import { RailIcon } from "./components/RailIcon";
 import { useStore } from "./store";
-import { Button, ConfirmDialog, Dialog, EmptyState, IconButton, Textarea, cx } from "./ui";
+import { Button, ConfirmDialog, Dialog, EmptyState, IconButton, Indicator, Textarea, cx } from "./ui";
 
 const GAP = 12;
+
+function buildPromptGeneratorInput(idea: string) {
+  return [
+    "你是一名资深提示词工程师。请根据下面用户的简短想法，编写一段清晰、专业、结构合理、可直接复制发给 AI 编程助手的常用提示词。",
+    "要求：",
+    "1. 保持与用户输入相同的语言（中文输入则输出中文）。",
+    "2. 直接输出最终提示词正文，不要包含开场白、解释说明、Markdown 代码块包裹或多余引号。",
+    "3. 不要调用任何工具，也不要读取任何本地文件。",
+    "",
+    "用户想法：",
+    idea.trim(),
+  ].join("\n");
+}
 
 export function PromptRailButton({ open, onToggle }: { open: boolean; onToggle: () => void }) {
   return <IconButton label="常用提示词" active={open} icon={<RailIcon name="prompts" />} onClick={onToggle} />;
@@ -20,15 +36,21 @@ export function PromptWorkspace({
   onSlideEnd?: () => void;
 }) {
   const prompts = useStore((s) => s.prompts);
+  const available = useStore((s) => s.available);
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
+  const [prevDraft, setPrevDraft] = useState<string | null>(null);
+  const [generating, setGenerating] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string[] | null>(null);
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [dragging, setDragging] = useState<string | null>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const prevRectsRef = useRef<Map<string, DOMRect> | null>(null);
+  const genSeqRef = useRef(0);
   const editingPrompt = prompts.find((prompt) => prompt.id === editing) ?? null;
+  const defaultAi = resolveDefaultAi(available);
   const selectedSet = new Set(selected);
   const allSelected = prompts.length > 0 && prompts.every((p) => selectedSet.has(p.id));
 
@@ -129,23 +151,66 @@ export function PromptWorkspace({
     window.addEventListener("pointercancel", up);
   };
 
+  const closeEditor = () => {
+    genSeqRef.current += 1;
+    setEditing(null);
+    setDraft("");
+    setPrevDraft(null);
+    setGenerating(false);
+    setAiError(null);
+  };
+
   const startCreate = () => {
+    genSeqRef.current += 1;
     setEditing("new");
     setDraft("");
+    setPrevDraft(null);
+    setGenerating(false);
+    setAiError(null);
   };
 
   const startEdit = (id: string, text: string) => {
+    genSeqRef.current += 1;
     setEditing(id);
     setDraft(text);
+    setPrevDraft(null);
+    setGenerating(false);
+    setAiError(null);
+  };
+
+  const generateWithAi = async () => {
+    const idea = draft.trim();
+    if (!idea || !defaultAi || generating) return;
+    const seq = ++genSeqRef.current;
+    setGenerating(true);
+    setAiError(null);
+    try {
+      const result = await backend.aiComplete(defaultAi, buildPromptGeneratorInput(idea));
+      if (seq !== genSeqRef.current) return;
+      setPrevDraft(draft);
+      setDraft(result.trim());
+    } catch (error) {
+      if (seq !== genSeqRef.current) return;
+      setAiError(`生成失败：${String(error)}`);
+    } finally {
+      if (seq === genSeqRef.current) setGenerating(false);
+    }
+  };
+
+  const undoGenerate = () => {
+    if (prevDraft === null) return;
+    setDraft(prevDraft);
+    setPrevDraft(null);
+    setAiError(null);
   };
 
   const save = () => {
+    if (generating) return;
     const text = draft.trim();
     if (!text) return;
     if (editing === "new") useStore.getState().addPrompt(text);
     else if (editing) useStore.getState().updatePrompt(editing, text);
-    setEditing(null);
-    setDraft("");
+    closeEditor();
   };
 
   return (
@@ -259,24 +324,50 @@ export function PromptWorkspace({
       <Dialog
         open={!!editing}
         title={editing === "new" ? "新建提示词" : "编辑提示词"}
-        width={520}
-        onClose={() => setEditing(null)}
+        width={560}
+        onClose={closeEditor}
         footer={
           <>
-            <Button onClick={() => setEditing(null)}>取消</Button>
-            <Button variant="primary" disabled={!draft.trim()} onClick={save}>
+            <Button onClick={closeEditor}>取消</Button>
+            <Button variant="primary" disabled={!draft.trim() || generating} onClick={save}>
               保存
             </Button>
           </>
         }
       >
+        <div className="prompt-ai-bar">
+          <span className="prompt-ai-meta">
+            {defaultAi ? `默认 AI：${AGENTS[defaultAi].name}` : "未检测到可用 AI（请前往设置 → AI）"}
+          </span>
+          <div className="prompt-ai-actions">
+            {prevDraft !== null && !generating && (
+              <Button size="sm" variant="ghost" icon={<Undo2 size={13} />} onClick={undoGenerate}>
+                撤销生成
+              </Button>
+            )}
+            <Button
+              size="sm"
+              icon={generating ? <Indicator variant="loading" /> : <Sparkles size={13} />}
+              disabled={!defaultAi || !draft.trim() || generating}
+              title={!defaultAi ? "请先在设置 → AI 中确认可用的 AI" : !draft.trim() ? "请先输入大概意思" : "根据当前内容由 AI 一键扩写为完整提示词"}
+              onClick={() => void generateWithAi()}
+            >
+              {generating ? "生成中…" : "AI 一键生成"}
+            </Button>
+          </div>
+        </div>
         <Textarea
-          rows={6}
-          maxHeight={280}
+          rows={7}
+          maxHeight={320}
           value={draft}
-          placeholder="输入一段常用提示词"
-          onChange={(event) => setDraft(event.target.value)}
+          disabled={generating}
+          placeholder="输入提示词内容，或先写大概意思再点右上角「AI 一键生成」"
+          onChange={(event) => {
+            setDraft(event.target.value);
+            if (aiError) setAiError(null);
+          }}
         />
+        {aiError && <p className="prompt-ai-error">{aiError}</p>}
         {editingPrompt && <p className="prompt-edit-hint">保存后，输入栏里可以直接发送这段话。</p>}
       </Dialog>
 

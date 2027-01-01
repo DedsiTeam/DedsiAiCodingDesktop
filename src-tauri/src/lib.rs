@@ -24,10 +24,42 @@ use std::sync::Arc;
 use storage::{Project, Storage};
 use tauri::{Emitter, Manager, RunEvent, State};
 
+struct AiJobs {
+    channels: std::sync::Mutex<HashMap<(String, String), tokio::sync::mpsc::UnboundedSender<AgentEvent>>>,
+}
+
+impl AiJobs {
+    fn new() -> Self {
+        Self { channels: std::sync::Mutex::new(HashMap::new()) }
+    }
+
+    fn register(&self, agent: &str, session_id: &str) -> tokio::sync::mpsc::UnboundedReceiver<AgentEvent> {
+        let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+        self.channels.lock().unwrap().insert((agent.to_owned(), session_id.to_owned()), tx);
+        rx
+    }
+
+    fn unregister(&self, agent: &str, session_id: &str) {
+        self.channels.lock().unwrap().remove(&(agent.to_owned(), session_id.to_owned()));
+    }
+
+    fn intercept(&self, event: &SessionEvent) -> bool {
+        let guard = self.channels.lock().unwrap();
+        if let Some(tx) = guard.get(&(event.agent.clone(), event.session_id.clone())) {
+            let _ = tx.send(event.event.clone());
+            true
+        } else {
+            false
+        }
+    }
+}
+
 struct AppState {
     storage: Storage,
     agents: HashMap<String, Arc<dyn AgentAdapter>>,
     mcp: Arc<mcp::McpCatalog>,
+    ai_jobs: Arc<AiJobs>,
+    ai_scratch: std::path::PathBuf,
 }
 
 impl AppState {
@@ -258,6 +290,74 @@ async fn send_prompt(
     images: Vec<ImageInput>,
 ) -> CmdResult<Option<String>> {
     state.agent(&agent)?.prompt(&id, text, images).await.map_err(err)
+}
+
+#[tauri::command]
+async fn ai_complete(state: State<'_, AppState>, agent: String, prompt: String) -> CmdResult<String> {
+    let prompt = prompt.trim().to_owned();
+    if prompt.is_empty() {
+        return Err("请输入提示词内容".into());
+    }
+    let adapter = state.agent(&agent)?;
+    std::fs::create_dir_all(&state.ai_scratch).map_err(|e| e.to_string())?;
+    let cwd = state.ai_scratch.to_string_lossy().into_owned();
+    let opened = adapter.create_session(&cwd, &cwd).await.map_err(err)?;
+    let session_id = opened.id;
+    let mut rx = state.ai_jobs.register(&agent, &session_id);
+
+    let send_res = adapter.prompt(&session_id, prompt, Vec::new()).await;
+    let result: Result<String, String> = match send_res {
+        Err(e) => Err(err(e)),
+        Ok(_) => {
+            let mut output = String::new();
+            let mut turn_error: Option<String> = None;
+            let collect = async {
+                while let Some(ev) = rx.recv().await {
+                    match ev {
+                        AgentEvent::Text { text } => output.push_str(&text),
+                        AgentEvent::Permission { request_id, options, .. } => {
+                            let reject = options
+                                .iter()
+                                .find(|o| o.kind.starts_with("reject"))
+                                .or_else(|| options.last())
+                                .map(|o| o.id.clone());
+                            if let Some(opt_id) = reject {
+                                let _ = adapter.respond_permission(&request_id, &opt_id).await;
+                            }
+                        }
+                        AgentEvent::Question { request_id, .. } | AgentEvent::PlanApproval { request_id, .. } => {
+                            let _ = adapter.respond_interaction(&request_id, InteractionReply::Skip).await;
+                        }
+                        AgentEvent::TurnEnd { error, .. } => {
+                            turn_error = error;
+                            break;
+                        }
+                        _ => {}
+                    }
+                }
+            };
+            match tokio::time::timeout(std::time::Duration::from_secs(90), collect).await {
+                Ok(()) => {
+                    let trimmed = output.trim().to_owned();
+                    if !trimmed.is_empty() {
+                        Ok(trimmed)
+                    } else if let Some(e) = turn_error {
+                        Err(e)
+                    } else {
+                        Err("AI 未返回有效内容".into())
+                    }
+                }
+                Err(_) => {
+                    let _ = adapter.cancel(&session_id).await;
+                    Err("AI 生成超时，请重试".into())
+                }
+            }
+        }
+    };
+
+    state.ai_jobs.unregister(&agent, &session_id);
+    let _ = adapter.delete_session(&session_id, &cwd).await;
+    result
 }
 
 #[tauri::command]
@@ -590,7 +690,12 @@ pub fn run() {
             let mcp = Arc::new(mcp::McpCatalog::load(&storage)?);
 
             let handle = app.handle().clone();
+            let ai_jobs = Arc::new(AiJobs::new());
+            let ai_jobs_sink = ai_jobs.clone();
             let sink: EventSink = Arc::new(move |event| {
+                if ai_jobs_sink.intercept(&event) {
+                    return;
+                }
                 let _ = handle.emit("agent-event", event);
             });
             let mut agents: HashMap<String, Arc<dyn AgentAdapter>> = HashMap::new();
@@ -614,7 +719,8 @@ pub fn run() {
             if agents::codex::find_executable().is_some() {
                 agents.insert("codex".into(), Arc::new(agents::codex::CodexAdapter::new(sink, mcp.clone())));
             }
-            app.manage(AppState { storage, agents, mcp });
+            let ai_scratch = dir.join("ai-scratch");
+            app.manage(AppState { storage, agents, mcp, ai_jobs, ai_scratch });
             // 开发版窗口标题带 Dev，避免和安装版看混。
             if let (Some(window), Some(name)) = (app.get_webview_window("main"), app.config().product_name.clone()) {
                 let _ = window.set_title(&name);
@@ -664,6 +770,7 @@ pub fn run() {
             save_mcp,
             mcp_status,
             send_prompt,
+            ai_complete,
             cancel_prompt,
             revert_turn,
             compact_session,

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Folder, FolderOpen, Trash2 } from "lucide-react";
 import { useWorktree } from "./useWorktree";
 import { AGENT_LIST } from "../agents";
+import { resolveDefaultAi } from "../aiSettings";
 import { backend } from "../backend";
 import { AgentMark } from "../components/Agent";
 import { useStore } from "../store";
@@ -14,7 +15,7 @@ export function PaneSetup({ pane, onDone, onCancel }: { pane: Pane; onDone: () =
   const available = useStore((s) => s.available);
   const { bindPane, addProject, removeProject } = useStore.getState();
 
-  const [agent, setAgent] = useState<AgentId>(pane.agent ?? available[0] ?? "grok");
+  const [agent, setAgent] = useState<AgentId>(pane.agent ?? resolveDefaultAi(available) ?? "grok");
   const [path, setPath] = useState<string | null>(pane.projectPath);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

@@ -281,3 +281,70 @@
   outline: none;
   border-color: var(--theme);
 }
+
+.ai-agent-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.ai-agent-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 14px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 0;
+  text-align: left;
+  transition: border-color 0.15s, background 0.15s;
+}
+.ai-agent-card:hover:not(:disabled) {
+  border-color: var(--g300);
+  background: var(--g100);
+}
+.ai-agent-card.is-active {
+  border-color: var(--theme);
+  background: var(--white);
+}
+.ai-agent-card:disabled {
+  background: var(--g100);
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.ai-agent-card-top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ai-agent-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--theme-text);
+  background: var(--theme-soft);
+  border: 1px solid var(--theme-line);
+}
+.ai-agent-name {
+  font-size: 14px;
+  color: var(--g700);
+}
+.ai-agent-card.is-active .ai-agent-name {
+  color: var(--theme-text);
+}
+.ai-agent-status {
+  width: 100%;
+  font-size: 12px;
+  color: var(--g500);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ai-agent-status.is-ok {
+  color: var(--g600);
+}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDownToLine,
   ArrowLeft,
@@ -13,13 +13,16 @@ import {
   PanelLeftOpen,
   Plus,
   RefreshCw,
+  Sparkles,
   Undo2,
 } from "lucide-react";
+import { AGENTS } from "./agents";
+import { resolveDefaultAi } from "./aiSettings";
 import { backend, type GitCommit, type GitFile, type GitRepoStatus } from "./backend";
 import { RailIcon } from "./components/RailIcon";
 import { useStore } from "./store";
 import type { Pane, Project } from "./types";
-import { Button, ConfirmDialog, Dialog, DiffView, IconButton, Input, Select, Textarea, cx } from "./ui";
+import { Button, ConfirmDialog, Dialog, DiffView, IconButton, Indicator, Input, Select, Textarea, cx } from "./ui";
 
 interface RepoTarget {
   project: Project;
@@ -51,6 +54,37 @@ function repoKey(project: string, cwd: string) {
 function folderName(path: string) {
   const parts = path.replace(/[\\/]+$/, "").split(/[\\/]/);
   return parts[parts.length - 1] || path;
+}
+
+const MAX_DIFF_FILES = 20;
+const MAX_DIFF_CHARS = 12000;
+const MAX_FILE_DIFF_CHARS = 2400;
+
+function fileChangeLabel(file: GitFile, staged: boolean) {
+  if (file.untracked) return "新增";
+  const code = (staged ? file.status[0] : file.status[1])?.trim() || file.status.trim()[0] || "";
+  return MARKS[code] ?? "修改";
+}
+
+function buildCommitPrompt(files: { path: string; label: string }[], diffs: { path: string; diff: string }[], scope: string) {
+  const fileList = files.map((item) => `- [${item.label}] ${item.path}`).join("\n");
+  const diffText = diffs.map((item) => `### ${item.path}\n${item.diff}`).join("\n\n");
+  return [
+    "请根据以下 Git 代码改动，生成一条清晰、准确的中文 Git 提交记录（commit message）。",
+    "要求：",
+    "1. 必须使用简体中文。",
+    "2. 第一行用一句简明扼要的话概括本次核心改动（不超过 60 字）。",
+    "3. 如果包含多个修改点，空一行后用简洁的 `- ` 列表逐条说清楚这次具体修改了什么；如果只有单一改动，一行即可。",
+    "4. 只直接输出提交说明正文，不要包含开场白、解释、Markdown 代码块或多余引号。",
+    "5. 不要调用任何工具，也不要读取任何本地文件。",
+    "",
+    `改动范围：${scope}`,
+    "变更文件：",
+    fileList,
+    "",
+    "差异内容：",
+    diffText || "（无文本差异，请根据变更文件列表总结）",
+  ].join("\n");
 }
 
 function targetsOf(projects: Project[], panes: Pane[]): RepoTarget[] {
@@ -114,6 +148,8 @@ export function GitWorkspace({
 }) {
   const projects = useStore((s) => s.projects);
   const panes = useStore((s) => s.panes);
+  const available = useStore((s) => s.available);
+  const defaultAi = resolveDefaultAi(available);
   const targets = useMemo(() => targetsOf(projects, panes), [projects, panes]);
   const [selected, setSelected] = useState<string | null>(null);
   const [statuses, setStatuses] = useState<Record<string, GitRepoStatus>>({});
@@ -130,6 +166,8 @@ export function GitWorkspace({
   const [preview, setPreview] = useState<{ title: string; text: string } | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [message, setMessage] = useState("");
+  const [generatingCommit, setGeneratingCommit] = useState(false);
+  const commitGenSeqRef = useRef(0);
   const [syncReady, setSyncReady] = useState(false);
   const [branchName, setBranchName] = useState("");
   const [branchBase, setBranchBase] = useState("");
@@ -202,7 +240,48 @@ export function GitWorkspace({
     setConfirmDelete(false);
     setDeleteError(null);
     setSyncReady(false);
+    commitGenSeqRef.current += 1;
+    setGeneratingCommit(false);
   }, [key]);
+
+  const generateCommitMessage = async () => {
+    if (!target || !status?.ok || !defaultAi || busy || generatingCommit) return;
+    const useStaged = staged.length > 0;
+    const sourceFiles = useStaged ? staged : changed;
+    if (sourceFiles.length === 0) return;
+
+    const seq = ++commitGenSeqRef.current;
+    setGeneratingCommit(true);
+    setError(null);
+    try {
+      const files = sourceFiles.map((file) => ({ path: file.path, label: fileChangeLabel(file, useStaged) }));
+      const diffs: { path: string; diff: string }[] = [];
+      let total = 0;
+      for (const file of sourceFiles.slice(0, MAX_DIFF_FILES)) {
+        if (total >= MAX_DIFF_CHARS) break;
+        try {
+          const raw = (await backend.gitDiff(target.project.path, target.cwd, file.path, useStaged)).trim();
+          if (!raw) continue;
+          const remain = Math.min(MAX_FILE_DIFF_CHARS, MAX_DIFF_CHARS - total);
+          const snippet = raw.length > remain ? `${raw.slice(0, remain)}\n...（已截断）` : raw;
+          diffs.push({ path: file.path, diff: snippet });
+          total += snippet.length;
+        } catch {
+          /* Ignore unreadable or binary diffs and keep collecting others. */
+        }
+      }
+      if (seq !== commitGenSeqRef.current) return;
+      const scope = useStaged ? `已暂存变更（${sourceFiles.length} 个文件）` : `工作区改动（${sourceFiles.length} 个文件）`;
+      const result = await backend.aiComplete(defaultAi, buildCommitPrompt(files, diffs, scope));
+      if (seq !== commitGenSeqRef.current) return;
+      setMessage(result.trim());
+    } catch (reason) {
+      if (seq !== commitGenSeqRef.current) return;
+      setError(`AI 生成提交说明失败：${String(reason)}`);
+    } finally {
+      if (seq === commitGenSeqRef.current) setGeneratingCommit(false);
+    }
+  };
 
   const run = async (action: () => Promise<GitRepoStatus>, nextRemote?: GitRemote) => {
     if (!target) return;
@@ -509,29 +588,44 @@ export function GitWorkspace({
           <footer className="git-commit-bar">
             <Textarea
               rows={2}
-              maxHeight={88}
+              maxHeight={120}
               placeholder="提交说明"
               value={message}
-              disabled={locked}
+              disabled={locked || generatingCommit}
               onChange={(event) => setMessage(event.target.value)}
             />
-            <IconButton
-              label="提交已暂存"
-              variant="primary"
-              disabled={locked || staged.length === 0 || !message.trim()}
-              icon={<Check size={16} />}
-              onClick={() =>
-                void run(async () => {
-                  const next = await backend.gitCommit(target.project.path, target.cwd, message);
-                  setMessage("");
-                  setSyncReady(true);
-                  return next;
-                })
-              }
-            />
+            <div className="git-commit-stack">
+              <IconButton
+                className="git-ai-btn"
+                label={
+                  generatingCommit
+                    ? "正在生成提交说明…"
+                    : defaultAi
+                      ? `AI 生成中文提交说明（${AGENTS[defaultAi].name}）`
+                      : "未检测到可用 AI（请前往设置 → AI）"
+                }
+                disabled={locked || generatingCommit || !defaultAi || (staged.length === 0 && changed.length === 0)}
+                icon={generatingCommit ? <Indicator variant="loading" /> : <Sparkles size={15} />}
+                onClick={() => void generateCommitMessage()}
+              />
+              <IconButton
+                label="提交已暂存"
+                variant="primary"
+                disabled={locked || generatingCommit || staged.length === 0 || !message.trim()}
+                icon={<Check size={16} />}
+                onClick={() =>
+                  void run(async () => {
+                    const next = await backend.gitCommit(target.project.path, target.cwd, message);
+                    setMessage("");
+                    setSyncReady(true);
+                    return next;
+                  })
+                }
+              />
+            </div>
             <IconButton
               label={remote === "sync" ? REMOTE_BUSY.sync : "同步"}
-              disabled={locked || !syncReady}
+              disabled={locked || generatingCommit || !syncReady}
               aria-busy={remote === "sync"}
               icon={<RefreshCw size={16} className={remote === "sync" ? "spinning" : undefined} />}
               onClick={() =>

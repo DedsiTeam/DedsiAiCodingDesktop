@@ -187,6 +187,8 @@ export const backend = {
   mcpStatus: () => invoke<McpStatus[]>("mcp_status"),
   send: (agent: AgentId, id: string, text: string, images: ImageInput[]) =>
     invoke<string | null>("send_prompt", { agent, id, text, images }),
+  aiComplete: (agent: AgentId, prompt: string) =>
+    invoke<string>("ai_complete", { agent, prompt }),
   revertTurn: (agent: AgentId, id: string, turn: string) =>
     invoke<void>("revert_turn", { agent, id, turn }),
   cancel: (agent: AgentId, id: string) => invoke<void>("cancel_prompt", { agent, id }),
