@@ -1,5 +1,6 @@
 import { Suspense, lazy, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { PanelBottomOpen, Plus } from "lucide-react";
+import type { TodoItemRecord } from "./backend";
 import { StatusDot } from "./components/Agent";
 import { RailIcon } from "./components/RailIcon";
 import logo from "./assets/logo.png";
@@ -31,6 +32,7 @@ export default function App() {
   const { addPane, showPanes, movePane, focusSession } = useStore.getState();
 
   const rowRef = useRef<HTMLDivElement>(null);
+  const lastPaneRef = useRef<string | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const [workspace, setWorkspace] = useState<OverlayWorkspace | null>(null);
   const [leavingWorkspace, setLeavingWorkspace] = useState<OverlayWorkspace | null>(null);
@@ -120,17 +122,16 @@ export default function App() {
   }, [maximized]);
 
   useEffect(() => {
-    let lastPane: string | undefined;
     const remember = (e: Event) => {
       const id = (e.target as Element)?.closest?.<HTMLElement>("[data-pane]")?.dataset.pane;
-      if (id) lastPane = id;
+      if (id) lastPaneRef.current = id;
     };
     const onKey = (e: KeyboardEvent) => {
       if (!e.ctrlKey || e.code !== "Backquote" || e.repeat || e.isComposing) return;
       if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]')) return;
       const row = rowRef.current;
       const visible = Array.from(row?.querySelectorAll<HTMLElement>("[data-pane][data-session]") ?? []);
-      const target = visible.find((el) => el.dataset.pane === lastPane) ?? visible[0];
+      const target = visible.find((el) => el.dataset.pane === lastPaneRef.current) ?? visible[0];
       const pane = useStore.getState().panes.find((p) => p.id === target?.dataset.pane);
       if (!pane || !target?.querySelector(".pane-workspace")) return;
       e.preventDefault();
@@ -205,6 +206,44 @@ export default function App() {
       setWorkspaceEntered(false);
     }
     addPane();
+  };
+
+  const handleDispatchTodo = (todo: TodoItemRecord) => {
+    setWorkspace(null);
+    setLeavingWorkspace(null);
+    setWorkspaceEntered(false);
+
+    const store = useStore.getState();
+    const visiblePanes = store.panes.filter((p) => !p.hidden && (!store.maximized || p.id === store.maximized));
+    let targetPane =
+      visiblePanes.find((p) => p.id === lastPaneRef.current && p.sessionId) ??
+      visiblePanes.find((p) => Boolean(p.sessionId));
+
+    if (!targetPane) {
+      const hiddenBound = store.panes.find((p) => p.hidden && p.sessionId);
+      if (hiddenBound) {
+        store.showPanes([hiddenBound.id]);
+        targetPane = hiddenBound;
+      }
+    }
+
+    if (!targetPane) {
+      if (store.panes.length === 0) store.addPane();
+      else if (store.panes.every((p) => p.hidden)) store.showPanes();
+      store.setError("请先在对话面板中选择 Agent 和项目，再派发待办");
+      return;
+    }
+
+    const targetPaneId = targetPane.id;
+    lastPaneRef.current = targetPaneId;
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        rowRef.current
+          ?.querySelector<HTMLElement>(`[data-pane="${CSS.escape(targetPaneId)}"]`)
+          ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+        window.dispatchEvent(new CustomEvent("dispatch-todo", { detail: { paneId: targetPaneId, todo } }));
+      });
+    });
   };
 
   return (
@@ -301,6 +340,7 @@ export default function App() {
             <TodoWorkspace
               leaving={leavingWorkspace === "todos"}
               onClose={closeWorkspace}
+              onDispatchTodo={handleDispatchTodo}
               onSlideEnd={() => {
                 if (leavingWorkspace === "todos") setLeavingWorkspace(null);
                 else setWorkspaceEntered(true);

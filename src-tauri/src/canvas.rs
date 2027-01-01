@@ -50,16 +50,6 @@ pub struct CanvasContent {
     pub items: Vec<Value>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CanvasTemplate {
-    pub id: String,
-    pub name: String,
-    pub description: String,
-    pub items: Vec<Value>,
-    pub created_at: i64,
-}
-
 pub fn list_folders(storage: &Storage) -> Result<Vec<CanvasFolder>> {
     storage.with_db(|db| {
         let mut stmt = db.prepare(
@@ -281,61 +271,6 @@ pub fn save_content(storage: &Storage, id: &str, view: CanvasView, items: Vec<Va
         }
         tx.commit()?;
         Ok(())
-    })
-}
-
-pub fn list_templates(storage: &Storage) -> Result<Vec<CanvasTemplate>> {
-    storage.with_db(|db| {
-        let mut stmt = db.prepare(
-            "SELECT id, name, description, payload, created_at
-             FROM canvas_templates
-             ORDER BY created_at DESC, id DESC",
-        )?;
-        let rows = stmt.query_map([], |r| {
-            let raw: String = r.get(3)?;
-            let items: Vec<Value> = serde_json::from_str(&raw).unwrap_or_default();
-            Ok(CanvasTemplate {
-                id: r.get(0)?,
-                name: r.get(1)?,
-                description: r.get(2)?,
-                items,
-                created_at: r.get(4)?,
-            })
-        })?;
-        Ok(rows.collect::<Result<Vec<_>, _>>()?)
-    })
-}
-
-pub fn save_template(storage: &Storage, name: String, description: String, items: Vec<Value>) -> Result<CanvasTemplate> {
-    let name = name.trim().to_string();
-    if name.is_empty() {
-        anyhow::bail!("模板名称不能为空");
-    }
-    let description = description.trim().to_string();
-    let id = new_ulid();
-    let now = Utc::now().timestamp_millis();
-    let payload = serde_json::to_string(&items)?;
-    storage.with_db(|db| {
-        db.execute(
-            "INSERT INTO canvas_templates (id, name, description, payload, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![id, name, description, payload, now],
-        )?;
-        Ok(())
-    })?;
-    Ok(CanvasTemplate {
-        id,
-        name,
-        description,
-        items,
-        created_at: now,
-    })
-}
-
-pub fn delete_template(storage: &Storage, id: &str) -> Result<bool> {
-    storage.with_db(|db| {
-        let changed = db.execute("DELETE FROM canvas_templates WHERE id = ?1", [id])?;
-        Ok(changed > 0)
     })
 }
 
@@ -757,28 +692,5 @@ mod tests {
         assert!(read_image_data_url("relative.png").is_err());
         let missing = TempFileGuard::new("does_not_exist.png");
         assert!(read_image_data_url(missing.path_str()).is_err());
-    }
-
-    #[test]
-    fn template_crud_lifecycle() {
-        let tmp = TempStorage::new("templates");
-        let saved = save_template(
-            tmp.storage(),
-            "微服务模板".into(),
-            "网关+服务+数据库".into(),
-            vec![serde_json::json!({"id": "n1", "kind": "rectangle", "text": "Gateway"})],
-        )
-        .unwrap();
-        assert_eq!(saved.name, "微服务模板");
-        assert_eq!(saved.items.len(), 1);
-
-        let list = list_templates(tmp.storage()).unwrap();
-        assert_eq!(list.len(), 1);
-        assert_eq!(list[0].id, saved.id);
-        assert_eq!(list[0].items[0]["text"], "Gateway");
-
-        assert!(delete_template(tmp.storage(), &saved.id).unwrap());
-        assert!(list_templates(tmp.storage()).unwrap().is_empty());
-        assert!(save_template(tmp.storage(), "   ".into(), "".into(), vec![]).is_err());
     }
 }

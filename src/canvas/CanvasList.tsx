@@ -5,7 +5,6 @@ import {
   FolderOpen,
   FolderPlus,
   Layers,
-  LayoutTemplate,
   Pencil,
   Plus,
   Search,
@@ -13,10 +12,9 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { backend, type CanvasTemplateRecord } from "../backend";
+import { backend } from "../backend";
 import { Button, ConfirmDialog, Dialog, EmptyState, IconButton, Input, Select, Textarea, cx } from "../ui";
-import { BUILTIN_TEMPLATES } from "./templates";
-import { createElementId, formatCanvasTime, type CanvasDocument, type CanvasElement, type CanvasFolder } from "./types";
+import { formatCanvasTime, type CanvasDocument, type CanvasFolder } from "./types";
 
 interface CanvasListProps {
   onOpenCanvas: (doc: CanvasDocument) => void;
@@ -50,61 +48,6 @@ export function CanvasList({ onOpenCanvas, onCloseWorkspace }: CanvasListProps) 
 
   const [confirmDeleteCanvases, setConfirmDeleteCanvases] = useState<string[] | null>(null);
   const [confirmDeleteFolder, setConfirmDeleteFolder] = useState<CanvasFolder | null>(null);
-  const [templateModalOpen, setTemplateModalOpen] = useState(false);
-  const [customTemplates, setCustomTemplates] = useState<CanvasTemplateRecord[]>([]);
-  const [creatingFromTemplate, setCreatingFromTemplate] = useState(false);
-
-  const openTemplateGallery = async () => {
-    setTemplateModalOpen(true);
-    try {
-      const list = await backend.canvasListTemplates();
-      setCustomTemplates(list);
-    } catch {
-      setCustomTemplates([]);
-    }
-  };
-
-  const cloneTemplateItems = (rawItems: CanvasElement[]): CanvasElement[] => {
-    const idMap = new Map<string, string>();
-    const nodes = rawItems.filter((i) => i.kind !== "arrow").map((n) => {
-      const nid = createElementId();
-      idMap.set(n.id, nid);
-      return { ...n, id: nid };
-    });
-    const arrows = rawItems
-      .filter((i) => i.kind === "arrow")
-      .map((a) => ({
-        ...a,
-        id: createElementId(),
-        from: a.from ? (idMap.get(a.from) ?? a.from) : null,
-        to: a.to ? (idMap.get(a.to) ?? a.to) : null,
-      }));
-    return [...nodes, ...arrows];
-  };
-
-  const createCanvasFromTemplate = async (name: string, description: string, rawItems: CanvasElement[]) => {
-    if (creatingFromTemplate) return;
-    setCreatingFromTemplate(true);
-    try {
-      const folderId = selectedFolder !== "__all__" && selectedFolder !== "__none__" ? selectedFolder : null;
-      const newId = await backend.canvasSave(null, name, description, folderId);
-      const items = cloneTemplateItems(rawItems);
-      await backend.canvasSaveContent(newId, { x: 0, y: 0, zoom: 1 }, items);
-      setTemplateModalOpen(false);
-      await load();
-      const folderName = folderId ? folders.find((f) => f.id === folderId)?.name ?? null : null;
-      onOpenCanvas({
-        id: newId,
-        title: name,
-        description,
-        updatedAt: Date.now(),
-        folderId,
-        folderName,
-      });
-    } finally {
-      setCreatingFromTemplate(false);
-    }
-  };
 
   const load = useCallback(async () => {
     try {
@@ -356,9 +299,6 @@ export function CanvasList({ onOpenCanvas, onCloseWorkspace }: CanvasListProps) 
                 </Button>
               )
             )}
-            <Button icon={<LayoutTemplate size={14} />} onClick={() => void openTemplateGallery()}>
-              从模板新建
-            </Button>
             <Button variant="primary" icon={<Plus size={14} />} onClick={openCreateCanvas}>
               新建画布
             </Button>
@@ -536,76 +476,6 @@ export function CanvasList({ onOpenCanvas, onCloseWorkspace }: CanvasListProps) 
           ? `将连同删除文件夹「${confirmDeleteFolder.name}」及其所有子文件夹和画布，无法恢复。`
           : ""}
       </ConfirmDialog>
-
-      <Dialog
-        open={templateModalOpen}
-        onClose={() => setTemplateModalOpen(false)}
-        title="从模板新建画布"
-        width={640}
-        footer={<Button onClick={() => setTemplateModalOpen(false)}>关闭</Button>}
-      >
-        <div className="canvas-tpl-gallery">
-          <div className="canvas-tpl-section-title">内置架构与规划模板</div>
-          <div className="canvas-tpl-grid">
-            {BUILTIN_TEMPLATES.map((tpl) => (
-              <button
-                key={tpl.id}
-                type="button"
-                className="canvas-tpl-card"
-                disabled={creatingFromTemplate}
-                onClick={() => void createCanvasFromTemplate(tpl.name, tpl.description, tpl.build())}
-              >
-                <div className="canvas-tpl-card-head">
-                  <strong>{tpl.name}</strong>
-                  <span className="canvas-tpl-tag">{tpl.category}</span>
-                </div>
-                <p>{tpl.description}</p>
-              </button>
-            ))}
-          </div>
-
-          <div className="canvas-tpl-section-title" style={{ marginTop: 16 }}>
-            我的自定义模板 ({customTemplates.length})
-          </div>
-          {customTemplates.length === 0 ? (
-            <div className="canvas-tpl-empty">
-              暂无自定义模板。在画布编辑器右上角点击「存为模板」即可保存当前画布。
-            </div>
-          ) : (
-            <div className="canvas-tpl-grid">
-              {customTemplates.map((tpl) => (
-                <div
-                  key={tpl.id}
-                  className="canvas-tpl-card"
-                  onClick={() =>
-                    void createCanvasFromTemplate(
-                      tpl.name,
-                      tpl.description,
-                      (tpl.items as CanvasElement[]) ?? [],
-                    )
-                  }
-                >
-                  <div className="canvas-tpl-card-head">
-                    <strong>{tpl.name}</strong>
-                    <IconButton
-                      size="sm"
-                      label="删除模板"
-                      icon={<Trash2 size={12} />}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        void backend.canvasDeleteTemplate(tpl.id).then(() => {
-                          setCustomTemplates((prev) => prev.filter((item) => item.id !== tpl.id));
-                        });
-                      }}
-                    />
-                  </div>
-                  <p>{tpl.description || `包含 ${(tpl.items as CanvasElement[]).filter((i) => i.kind !== "arrow").length} 个元素`}</p>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </Dialog>
     </div>
   );
 }

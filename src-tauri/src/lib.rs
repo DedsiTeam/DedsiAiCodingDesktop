@@ -1,6 +1,7 @@
 mod agents;
 mod canvas;
 mod cli;
+mod code_viewer;
 mod files;
 mod git;
 mod images;
@@ -632,28 +633,68 @@ fn canvas_save_content(
 }
 
 #[tauri::command]
-fn canvas_list_templates(state: State<AppState>) -> CmdResult<Vec<canvas::CanvasTemplate>> {
-    canvas::list_templates(&state.storage).map_err(err)
-}
-
-#[tauri::command]
-fn canvas_save_template(
-    state: State<AppState>,
-    name: String,
-    description: String,
-    items: Vec<Value>,
-) -> CmdResult<canvas::CanvasTemplate> {
-    canvas::save_template(&state.storage, name, description, items).map_err(err)
-}
-
-#[tauri::command]
-fn canvas_delete_template(state: State<AppState>, id: String) -> CmdResult<bool> {
-    canvas::delete_template(&state.storage, &id).map_err(err)
-}
-
-#[tauri::command]
 fn canvas_save_export(path: String, content: String, is_base64: bool) -> CmdResult<()> {
     canvas::save_export_file(&path, &content, is_base64).map_err(err)
+}
+
+#[tauri::command]
+fn code_list_dir(root: String, rel: String) -> CmdResult<Vec<code_viewer::CodeTreeEntry>> {
+    code_viewer::list_dir(Path::new(&root), &rel)
+}
+
+#[tauri::command]
+fn code_read_file(root: String, rel: String) -> CmdResult<code_viewer::CodeFileContent> {
+    code_viewer::read_file(Path::new(&root), &rel)
+}
+
+#[tauri::command]
+fn code_find_definitions(root: String, current_file: String, symbol: String) -> CmdResult<Vec<code_viewer::CodeSymbolLocation>> {
+    code_viewer::find_definitions(Path::new(&root), &current_file, &symbol)
+}
+
+fn url_encode_param(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => out.push(byte as char),
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
+}
+
+#[tauri::command]
+fn open_code_window(app: tauri::AppHandle, cwd: String, title: String) -> CmdResult<()> {
+    if let Some(existing) = app.get_webview_window("code-viewer") {
+        let _ = existing.destroy();
+    }
+    let query = format!(
+        "index.html?mode=code&cwd={}&title={}",
+        url_encode_param(&cwd),
+        url_encode_param(&title)
+    );
+    let win_title = if title.trim().is_empty() {
+        "代码查看器".to_owned()
+    } else {
+        format!("{} — 代码查看器", title.trim())
+    };
+    let window = tauri::WebviewWindowBuilder::new(&app, "code-viewer", tauri::WebviewUrl::App(query.into()))
+        .title(&win_title)
+        .inner_size(1440.0, 900.0)
+        .min_inner_size(960.0, 640.0)
+        .center()
+        .background_color(tauri::window::Color(0xf5, 0xf5, 0xf5, 0xff))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let _ = window.show();
+    let _ = window.set_focus();
+    Ok(())
+}
+
+#[tauri::command]
+fn close_code_window(app: tauri::AppHandle) -> CmdResult<()> {
+    tray::show_main(&app);
+    Ok(())
 }
 
 #[tauri::command]
@@ -800,10 +841,12 @@ pub fn run() {
             canvas_delete_many,
             canvas_load_content,
             canvas_save_content,
-            canvas_list_templates,
-            canvas_save_template,
-            canvas_delete_template,
             canvas_save_export,
+            code_list_dir,
+            code_read_file,
+            code_find_definitions,
+            open_code_window,
+            close_code_window,
             read_image_data_url
         ])
         .build(tauri::generate_context!())
@@ -811,12 +854,16 @@ pub fn run() {
         .run(|app, event| {
             match event {
                 RunEvent::WindowEvent { label, event: tauri::WindowEvent::CloseRequested { api, .. }, .. } => {
-                    if let Some(window) = app.get_webview_window(&label) {
-                        api.prevent_close();
-                        let _ = window.hide();
+                    if label == "main" {
+                        if let Some(window) = app.get_webview_window(&label) {
+                            api.prevent_close();
+                            let _ = window.hide();
+                        }
+                    } else if label == "code-viewer" {
+                        // Allow code viewer window to close independently without affecting main window.
                     }
                 }
-                RunEvent::WindowEvent { event: tauri::WindowEvent::Destroyed, .. } => {
+                RunEvent::WindowEvent { label, event: tauri::WindowEvent::Destroyed, .. } if label == "main" => {
                     app.state::<terminal::Terminals>().shutdown();
                     for agent in app.state::<AppState>().agents.values() {
                         agent.shutdown();

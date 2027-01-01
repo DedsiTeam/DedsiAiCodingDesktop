@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
-import { ArrowUp, Brain, Cpu, ImagePlus, ListTodo, ShieldCheck, SlidersHorizontal, Square, Undo2, X } from "lucide-react";
+import { ArrowUp, Brain, Check, CheckCircle2, Cpu, ImagePlus, ListTodo, ShieldCheck, SlidersHorizontal, Square, Undo2, X } from "lucide-react";
 import { AGENTS, sessionCwd } from "../agents";
 import { backend, type TodoItemRecord } from "../backend";
 import { composerDrafts as drafts, useStore } from "../store";
@@ -27,6 +27,7 @@ import {
 
 const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 const MAX_IMAGE = 10 * 1024 * 1024;
+const sessionLinkedTodos = new Map<string, TodoItemRecord[]>();
 
 const readImage = (file: File) =>
   new Promise<string>((resolve, reject) => {
@@ -60,6 +61,8 @@ export function Composer({
   const [text, setText] = useState(() => drafts.get(session.id)?.text ?? "");
   const [images, setImages] = useState<string[]>(() => drafts.get(session.id)?.images ?? []);
   const [attachedTodos, setAttachedTodos] = useState<TodoItemRecord[]>(() => drafts.get(session.id)?.todos ?? []);
+  const [linkedTodos, setLinkedTodos] = useState<TodoItemRecord[]>(() => sessionLinkedTodos.get(session.id) ?? []);
+  const [completingTodoIds, setCompletingTodoIds] = useState<Record<string, boolean>>({});
   const [caret, setCaret] = useState(() => (drafts.get(session.id)?.text ?? "").length);
   const [active, setActive] = useState(0);
   const [dismissed, setDismissed] = useState(false);
@@ -71,6 +74,20 @@ export function Composer({
     if (text || images.length || attachedTodos.length) drafts.set(session.id, { text, images, todos: attachedTodos });
     else drafts.delete(session.id);
   }, [session.id, text, images, attachedTodos]);
+
+  useEffect(() => {
+    setLinkedTodos(sessionLinkedTodos.get(session.id) ?? []);
+  }, [session.id]);
+
+  const updateLinkedTodos = useCallback(
+    (updater: (cur: TodoItemRecord[]) => TodoItemRecord[]) => {
+      const next = updater(sessionLinkedTodos.get(session.id) ?? []);
+      if (next.length > 0) sessionLinkedTodos.set(session.id, next);
+      else sessionLinkedTodos.delete(session.id);
+      setLinkedTodos(next);
+    },
+    [session.id],
+  );
   const fileRef = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -92,6 +109,29 @@ export function Composer({
     };
     window.addEventListener("terminal-selection", insert);
     return () => window.removeEventListener("terminal-selection", insert);
+  }, [paneId]);
+
+  useEffect(() => {
+    const onDispatchTodo = (event: Event) => {
+      const detail = (event as CustomEvent<{ paneId?: string; todo?: TodoItemRecord }>).detail;
+      if (!detail?.todo) return;
+      if (detail.paneId && detail.paneId !== paneId) return;
+      const incoming = detail.todo;
+      setAttachedTodos((cur) =>
+        cur.some((item) => item.id === incoming.id)
+          ? cur.map((item) => (item.id === incoming.id ? incoming : item))
+          : [...cur, incoming],
+      );
+      requestAnimationFrame(() => {
+        const field = wrapRef.current?.querySelector("textarea");
+        if (!field) return;
+        field.focus();
+        field.setSelectionRange(field.value.length, field.value.length);
+        setCaret(field.value.length);
+      });
+    };
+    window.addEventListener("dispatch-todo", onDispatchTodo);
+    return () => window.removeEventListener("dispatch-todo", onDispatchTodo);
   }, [paneId]);
 
   const restore = useCallback((item: { text: string; images: string[] }) => {
@@ -215,6 +255,39 @@ export function Composer({
     setAttachedTodos((cur) =>
       cur.some((item) => item.id === todo.id) ? cur.filter((item) => item.id !== todo.id) : [...cur, todo],
     );
+  };
+
+  const markTodoDone = async (todo: TodoItemRecord) => {
+    if (todo.status === 2 || completingTodoIds[todo.id]) return;
+    setCompletingTodoIds((cur) => ({ ...cur, [todo.id]: true }));
+    try {
+      const updated = await backend.todoUpdate({
+        id: todo.id,
+        title: todo.title,
+        contentHtml: todo.contentHtml,
+        contentText: todo.contentText,
+        priority: todo.priority,
+        status: 2,
+        dueDate: todo.dueDate,
+        completedAt: todo.completedAt ?? null,
+      });
+      setAttachedTodos((cur) => cur.map((item) => (item.id === updated.id ? updated : item)));
+      updateLinkedTodos((cur) =>
+        cur.some((item) => item.id === updated.id)
+          ? cur.map((item) => (item.id === updated.id ? updated : item))
+          : cur,
+      );
+      useStore.getState().noteSession(session.id, `已标记待办完成：${updated.title}`);
+      window.dispatchEvent(new CustomEvent("todo-updated", { detail: { todo: updated } }));
+    } catch (e) {
+      setError(`更新待办状态失败：${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setCompletingTodoIds((cur) => {
+        const next = { ...cur };
+        delete next[todo.id];
+        return next;
+      });
+    }
   };
 
   const applyChoice = async (name: string, choice: Choice) => {
@@ -379,6 +452,13 @@ export function Composer({
       }
     }
     if (canSubmit) {
+      if (attachedTodos.length > 0) {
+        updateLinkedTodos((cur) => {
+          const map = new Map(cur.map((item) => [item.id, item]));
+          for (const item of attachedTodos) map.set(item.id, item);
+          return Array.from(map.values());
+        });
+      }
       const payload = buildTodoPayload(text, attachedTodos, images);
       onSend(payload.text, payload.images);
       clear();
@@ -397,6 +477,11 @@ export function Composer({
   const syncCaret = (el: HTMLTextAreaElement) => {
     setCaret(el.selectionStart ?? el.value.length);
   };
+
+  const visibleLinkedTodos = useMemo(
+    () => linkedTodos.filter((todo) => !attachedTodoIds.has(todo.id)),
+    [linkedTodos, attachedTodoIds],
+  );
 
   return (
     <div
@@ -437,16 +522,145 @@ export function Composer({
             ))}
           </div>
         )}
+        {visibleLinkedTodos.length > 0 && (
+          <div
+            className="composer-todos"
+            aria-label="本会话关联待办"
+            style={{
+              alignItems: "center",
+              paddingBottom: attachedTodos.length > 0 ? 4 : 8,
+              borderBottom: attachedTodos.length > 0 ? "1px solid var(--hair)" : undefined,
+              marginBottom: attachedTodos.length > 0 ? 6 : 0,
+            }}
+          >
+            <span style={{ fontSize: 11, color: "var(--g500)", flex: "none" }}>关联待办</span>
+            {visibleLinkedTodos.map((todo) => {
+              const done = todo.status === 2;
+              const updating = Boolean(completingTodoIds[todo.id]);
+              return (
+                <div
+                  className="composer-todo-chip"
+                  key={todo.id}
+                  title={`${todo.title} (${todo.id})`}
+                  style={{
+                    maxWidth: 340,
+                    borderLeftColor: done ? "#1e8e3e" : "var(--theme)",
+                    background: done ? "#f4fbf6" : "var(--g50)",
+                  }}
+                >
+                  {done ? (
+                    <CheckCircle2 size={13} style={{ flex: "none", color: "#1e8e3e" }} />
+                  ) : (
+                    <ListTodo size={13} className="composer-todo-chip__icon" />
+                  )}
+                  <span
+                    className="composer-todo-chip__title"
+                    style={done ? { textDecoration: "line-through", color: "var(--g500)" } : undefined}
+                  >
+                    {todo.title}
+                  </span>
+                  {done ? (
+                    <span
+                      className="composer-todo-chip__status"
+                      style={{ background: "#e6f4ea", color: "#137333" }}
+                    >
+                      已完成
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={updating}
+                      onClick={() => void markTodoDone(todo)}
+                      title="一键标记此待办为已完成"
+                      style={{
+                        flex: "none",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 3,
+                        padding: "1px 6px",
+                        fontSize: 11,
+                        borderRadius: 0,
+                        border: "1px solid var(--theme-line)",
+                        background: "var(--theme-soft)",
+                        color: "var(--theme-text)",
+                        cursor: updating ? "wait" : "pointer",
+                      }}
+                    >
+                      <Check size={11} />
+                      <span>{updating ? "更新中…" : "标记完成"}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="composer-todo-chip__remove"
+                    aria-label={`关闭关联待办：${todo.title}`}
+                    onClick={() => updateLinkedTodos((cur) => cur.filter((item) => item.id !== todo.id))}
+                  >
+                    <X size={11} />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
         {attachedTodos.length > 0 && (
           <div className="composer-todos" aria-label="已引用的待办">
             {attachedTodos.map((todo) => {
               const imgCount = extractImages(todo.contentHtml).length;
+              const done = todo.status === 2;
+              const updating = Boolean(completingTodoIds[todo.id]);
               return (
-                <div className="composer-todo-chip" key={todo.id} title={`${todo.title} (${todo.id})`}>
-                  <ListTodo size={13} className="composer-todo-chip__icon" />
-                  <span className="composer-todo-chip__status">{STATUS_LABEL[todo.status]}</span>
-                  <span className="composer-todo-chip__title">{todo.title}</span>
+                <div
+                  className="composer-todo-chip"
+                  key={todo.id}
+                  title={`${todo.title} (${todo.id})`}
+                  style={{
+                    maxWidth: 340,
+                    borderLeftColor: done ? "#1e8e3e" : "var(--theme)",
+                  }}
+                >
+                  {done ? (
+                    <CheckCircle2 size={13} style={{ flex: "none", color: "#1e8e3e" }} />
+                  ) : (
+                    <ListTodo size={13} className="composer-todo-chip__icon" />
+                  )}
+                  <span
+                    className="composer-todo-chip__status"
+                    style={done ? { background: "#e6f4ea", color: "#137333" } : undefined}
+                  >
+                    {STATUS_LABEL[todo.status]}
+                  </span>
+                  <span
+                    className="composer-todo-chip__title"
+                    style={done ? { textDecoration: "line-through", color: "var(--g500)" } : undefined}
+                  >
+                    {todo.title}
+                  </span>
                   {imgCount > 0 && <span className="composer-todo-chip__meta">含 {imgCount} 图</span>}
+                  {!done && (
+                    <button
+                      type="button"
+                      disabled={updating}
+                      onClick={() => void markTodoDone(todo)}
+                      title="一键标记此待办为已完成"
+                      style={{
+                        flex: "none",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 3,
+                        padding: "1px 6px",
+                        fontSize: 11,
+                        borderRadius: 0,
+                        border: "1px solid var(--theme-line)",
+                        background: "var(--theme-soft)",
+                        color: "var(--theme-text)",
+                        cursor: updating ? "wait" : "pointer",
+                      }}
+                    >
+                      <Check size={11} />
+                      <span>{updating ? "更新中…" : "标记完成"}</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="composer-todo-chip__remove"

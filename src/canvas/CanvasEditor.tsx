@@ -14,7 +14,6 @@ import {
   ArrowLeft,
   ArrowRight,
   Bold,
-  BookmarkPlus,
   Box,
   Boxes,
   BringToFront,
@@ -39,6 +38,7 @@ import {
   Save,
   SendToBack,
   Shapes,
+  Sparkles,
   Square,
   StickyNote,
   Trash2,
@@ -52,11 +52,12 @@ import { backend, type TodoItemRecord } from "../backend";
 import { TodoDetailDialog, TodoEditorDialog } from "../todos/TodoDialogs";
 import { PRIORITY_LABEL, STATUS_LABEL, type TodoPriority, type TodoStatus } from "../todos/types";
 import "../todos/TodoWorkspace.css";
-import { Button, ConfirmDialog, Dialog, IconButton, Input, Textarea, cx } from "../ui";
+import { Button, ConfirmDialog, IconButton, Input, cx } from "../ui";
 import { CanvasNodeView } from "./CanvasNodeView";
 import { CONTAINER_DEFS, type ContainerDef } from "./containers";
 import { DDD_DEFS, buildCompleteDddModel, type DddNodeDef } from "./ddd";
 import { buildAnimatedHtml, renderCanvasToPngBase64 } from "./export";
+import { AiDiagramDialog } from "./AiDiagramDialog";
 import { MermaidDialog } from "./MermaidDialog";
 import { parseMermaidToCanvas } from "./mermaid";
 import { ALL_SHAPES, buildShapeSvgPath, getShape, type ShapeDef } from "./shapes";
@@ -134,11 +135,7 @@ export function CanvasEditor({ doc, onBack }: CanvasEditorProps) {
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [showMinimap, setShowMinimap] = useState(true);
   const [mermaidOpen, setMermaidOpen] = useState(false);
-  const [templateDialog, setTemplateDialog] = useState<{ open: boolean; name: string; description: string }>({
-    open: false,
-    name: "",
-    description: "",
-  });
+  const [aiDiagramOpen, setAiDiagramOpen] = useState(false);
 
   // Save state
   const [saveState, setSaveState] = useState<"saved" | "saving" | "dirty" | "error">("saved");
@@ -168,7 +165,7 @@ export function CanvasEditor({ doc, onBack }: CanvasEditorProps) {
   viewRef.current = view;
   const loadedRef = useRef(false);
   const todoDialogOpenRef = useRef(false);
-  todoDialogOpenRef.current = Boolean(viewingTodo || editingTodo || confirmDeleteTodo || mermaidOpen || templateDialog.open);
+  todoDialogOpenRef.current = Boolean(viewingTodo || editingTodo || confirmDeleteTodo || mermaidOpen || aiDiagramOpen);
   const saveTimerRef = useRef<number | null>(null);
 
   const flashStatus = useCallback((msg: string) => {
@@ -375,35 +372,60 @@ export function CanvasEditor({ doc, onBack }: CanvasEditorProps) {
     return min - 1;
   }, []);
 
-  // Fit to view
-  const fitToView = useCallback(() => {
-    const rect = stageRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    const nodes = itemsRef.current.filter((i) => i.kind !== "arrow");
-    if (nodes.length === 0) {
-      setView({ x: 0, y: 0, zoom: 1 });
+  // Fit specific elements (or all canvas elements) to view
+  const fitElementsToView = useCallback(
+    (target: CanvasElement[]) => {
+      const rect = stageRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const nodes = target.filter((i) => i.kind !== "arrow");
+      if (nodes.length === 0) {
+        setView({ x: 0, y: 0, zoom: 1 });
+        scheduleSave();
+        return;
+      }
+      let minX = Infinity;
+      let minY = Infinity;
+      let maxX = -Infinity;
+      let maxY = -Infinity;
+      for (const n of nodes) {
+        minX = Math.min(minX, n.x);
+        minY = Math.min(minY, n.y);
+        maxX = Math.max(maxX, n.x + n.width);
+        maxY = Math.max(maxY, n.y + n.height);
+      }
+      const pad = 90;
+      const bw = Math.max(100, maxX - minX);
+      const bh = Math.max(100, maxY - minY);
+      const zoom = Math.max(0.2, Math.min(1.5, Math.min((rect.width - pad * 2) / bw, (rect.height - pad * 2) / bh)));
+      const x = rect.width / 2 - ((minX + maxX) / 2) * zoom;
+      const y = rect.height / 2 - ((minY + maxY) / 2) * zoom;
+      setView({ x, y, zoom });
       scheduleSave();
-      return;
-    }
-    let minX = Infinity;
-    let minY = Infinity;
-    let maxX = -Infinity;
-    let maxY = -Infinity;
-    for (const n of nodes) {
-      minX = Math.min(minX, n.x);
-      minY = Math.min(minY, n.y);
-      maxX = Math.max(maxX, n.x + n.width);
-      maxY = Math.max(maxY, n.y + n.height);
-    }
-    const pad = 90;
-    const bw = Math.max(100, maxX - minX);
-    const bh = Math.max(100, maxY - minY);
-    const zoom = Math.max(0.2, Math.min(1.5, Math.min((rect.width - pad * 2) / bw, (rect.height - pad * 2) / bh)));
-    const x = rect.width / 2 - ((minX + maxX) / 2) * zoom;
-    const y = rect.height / 2 - ((minY + maxY) / 2) * zoom;
-    setView({ x, y, zoom });
-    scheduleSave();
-  }, [scheduleSave]);
+    },
+    [scheduleSave],
+  );
+
+  const fitToView = useCallback(() => {
+    fitElementsToView(itemsRef.current);
+  }, [fitElementsToView]);
+
+  const handleImportMermaid = useCallback(
+    (src: string) => {
+      const center = viewportCenterWorld();
+      const generated = parseMermaidToCanvas(src, center.x, center.y - 120, nextTopZ(), nextBottomZ());
+      if (generated.length === 0) {
+        flashStatus("未识别到可生成的 Mermaid 节点");
+        return;
+      }
+      commitItems((prev) => [...prev, ...generated]);
+      setSelectedIds(new Set(generated.map((g) => g.id)));
+      fitElementsToView(generated);
+      const nodeCount = generated.filter((g) => g.kind !== "arrow" && g.kind !== "container").length;
+      const edgeCount = generated.filter((g) => g.kind === "arrow").length;
+      flashStatus(`已生成 ${nodeCount} 个节点、${edgeCount} 条连线`);
+    },
+    [commitItems, fitElementsToView, flashStatus, nextBottomZ, nextTopZ, viewportCenterWorld],
+  );
 
   // Place elements
   const addElementAt = useCallback(
@@ -1720,20 +1742,13 @@ export function CanvasEditor({ doc, onBack }: CanvasEditorProps) {
         <div className="canvas-toolbar-group">
           <IconButton size="sm" label="撤销 (Ctrl+Z)" icon={<Undo2 size={14} />} disabled={!historyMeta.canUndo} onClick={undo} />
           <IconButton size="sm" label="重做 (Ctrl+Y)" icon={<Redo2 size={14} />} disabled={!historyMeta.canRedo} onClick={redo} />
-          <span className="canvas-sep" />
+          <IconButton size="sm" label="立即保存 (Ctrl+S)" icon={<Save size={14} />} onClick={() => void saveNow()} />
+          <Button size="sm" icon={<Sparkles size={13} />} onClick={() => setAiDiagramOpen(true)}>
+            AI 生图
+          </Button>
           <Button size="sm" icon={<FileCode2 size={13} />} onClick={() => setMermaidOpen(true)}>
             Mermaid
           </Button>
-          <Button
-            size="sm"
-            icon={<BookmarkPlus size={13} />}
-            disabled={items.length === 0}
-            onClick={() => setTemplateDialog({ open: true, name: `${doc.title} 模板`, description: doc.description })}
-          >
-            存为模板
-          </Button>
-          <span className="canvas-sep" />
-          <IconButton size="sm" label="立即保存 (Ctrl+S)" icon={<Save size={14} />} onClick={() => void saveNow()} />
           <div className="canvas-pop-anchor">
             <Button size="sm" icon={<Download size={13} />} onClick={() => setPopup((p) => (p === "export" ? null : "export"))}>
               导出
@@ -2594,71 +2609,16 @@ export function CanvasEditor({ doc, onBack }: CanvasEditorProps) {
           items={items}
           selectedIds={selectedIds}
           onClose={() => setMermaidOpen(false)}
-          onImport={(src) => {
-            const center = viewportCenterWorld();
-            const generated = parseMermaidToCanvas(src, center.x, center.y - 120, nextTopZ(), nextBottomZ());
-            if (generated.length === 0) {
-              flashStatus("未识别到可生成的 Mermaid 节点");
-              return;
-            }
-            commitItems((prev) => [...prev, ...generated]);
-            setSelectedIds(new Set(generated.map((g) => g.id)));
-            flashStatus(`已生成 ${generated.filter((g) => g.kind !== "arrow").length} 个节点`);
-          }}
+          onImport={handleImportMermaid}
         />
       )}
 
-      <Dialog
-        open={templateDialog.open}
-        onClose={() => setTemplateDialog((s) => ({ ...s, open: false }))}
-        title="存为自定义画布模板"
-        width={420}
-        footer={
-          <>
-            <Button onClick={() => setTemplateDialog((s) => ({ ...s, open: false }))}>取消</Button>
-            <Button
-              variant="primary"
-              disabled={!templateDialog.name.trim()}
-              onClick={async () => {
-                try {
-                  await backend.canvasSaveTemplate(
-                    templateDialog.name.trim(),
-                    templateDialog.description.trim(),
-                    itemsRef.current,
-                  );
-                  setTemplateDialog((s) => ({ ...s, open: false }));
-                  flashStatus("已存为自定义模板");
-                } catch (e) {
-                  flashStatus(`保存模板失败：${e instanceof Error ? e.message : String(e)}`);
-                }
-              }}
-            >
-              保存模板
-            </Button>
-          </>
-        }
-      >
-        <div className="todo-form">
-          <label className="todo-field">
-            <span className="todo-field-label">模板名称</span>
-            <Input
-              autoFocus
-              value={templateDialog.name}
-              onChange={(e) => setTemplateDialog((s) => ({ ...s, name: e.target.value }))}
-              placeholder="例如：电商微服务架构模板"
-            />
-          </label>
-          <label className="todo-field">
-            <span className="todo-field-label">模板说明（可选）</span>
-            <Textarea
-              rows={3}
-              value={templateDialog.description}
-              onChange={(e) => setTemplateDialog((s) => ({ ...s, description: e.target.value }))}
-              placeholder="简述该模板的适用场景…"
-            />
-          </label>
-        </div>
-      </Dialog>
+      {aiDiagramOpen && (
+        <AiDiagramDialog
+          onClose={() => setAiDiagramOpen(false)}
+          onImport={handleImportMermaid}
+        />
+      )}
     </div>
   );
 }

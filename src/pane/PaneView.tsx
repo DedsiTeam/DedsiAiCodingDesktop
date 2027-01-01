@@ -1,6 +1,7 @@
-import { lazy, Suspense, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { FolderOpen, GitBranch, Maximize2, Minimize2, PanelBottomClose, PanelLeftClose, PanelLeftOpen, SquareTerminal, X } from "lucide-react";
+import { lazy, Suspense, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { Check, Code2, Download, FolderOpen, GitBranch, Maximize2, Minimize2, PanelBottomClose, PanelLeftClose, PanelLeftOpen, SquareTerminal, X } from "lucide-react";
 import { Chat } from "../chat/Chat";
+import { sessionToMarkdown, suggestedMarkdownFilename } from "../chat/exportMarkdown";
 import { STATUS_LABEL, StatusDot } from "../components/Agent";
 import { AGENTS, projectName } from "../agents";
 import { backend } from "../backend";
@@ -29,6 +30,30 @@ export function PaneView({
   const dock = useDocks((state) => state[pane.id]);
   const liveCount = dock?.tabs.filter((t) => t.status !== "exited").length ?? 0;
   const [closing, setClosing] = useState(false);
+  const [exported, setExported] = useState(false);
+  const exportTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  useEffect(() => () => clearTimeout(exportTimerRef.current), []);
+
+  const handleExportMarkdown = async () => {
+    if (!session || !session.loaded || session.items.length === 0) return;
+    try {
+      const target = await backend.saveFile(
+        "导出对话为 Markdown",
+        suggestedMarkdownFilename(session),
+        "Markdown 文档",
+        ["md"],
+      );
+      if (!target) return;
+      const md = sessionToMarkdown(session);
+      await backend.canvasSaveExport(target, md, false);
+      setExported(true);
+      clearTimeout(exportTimerRef.current);
+      exportTimerRef.current = setTimeout(() => setExported(false), 1500);
+    } catch (e) {
+      setError(`导出 Markdown 失败：${String(e)}`);
+    }
+  };
 
   const cwd = paneCwd(pane);
   const treeName = pane.worktreePath && projectName(cwd);
@@ -90,12 +115,28 @@ export function PaneView({
         <div className="pane-actions">
           {bound && (
             <IconButton
+              label="查看代码（新窗口）"
+              title={`在新窗口查看代码：${cwd}`}
+              icon={<Code2 size={15} />}
+              onClick={() => void backend.openCodeWindow(cwd, projectName(pane.projectPath!)).catch((e) => setError(String(e)))}
+            />
+          )}
+          {bound && (
+            <IconButton
               label={dock?.open ? "收起终端" : "打开终端"}
               title={`终端 (Ctrl + 反引号)${liveCount ? " · " + liveCount + " 个运行中" : ""}`}
               active={dock?.open}
               className={liveCount && !dock?.open ? "terminal-running" : undefined}
               icon={<SquareTerminal size={15} />}
               onClick={() => toggleTerminal(pane.id, cwd)}
+            />
+          )}
+          {bound && session && session.loaded && session.items.length > 0 && (
+            <IconButton
+              label={exported ? "已导出 Markdown" : "导出对话为 Markdown"}
+              title={exported ? "已导出 Markdown" : "导出对话为 Markdown"}
+              icon={exported ? <Check size={14} /> : <Download size={14} />}
+              onClick={() => void handleExportMarkdown()}
             />
           )}
           {bound && (

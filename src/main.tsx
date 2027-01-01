@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import "./ui";
 import App from "./App";
+import { CodeViewerApp } from "./code/CodeViewerApp";
 import { startNotifications } from "./notify";
 import { useStore } from "./store";
 import { initTheme } from "./theme";
@@ -10,7 +11,10 @@ import "./styles.css";
 
 initTheme();
 
-if (import.meta.env.DEV) {
+const params = new URLSearchParams(window.location.search);
+const isCodeWindow = params.get("mode") === "code";
+
+if (import.meta.env.DEV && !isCodeWindow) {
   document.title = "DedsiAiCodingDesktop Dev";
   void getCurrentWindow().setTitle("DedsiAiCodingDesktop Dev").catch(() => {});
 }
@@ -34,11 +38,17 @@ if (!import.meta.env.DEV) {
   );
 }
 
-void useStore.getState().init();
-void startNotifications();
+if (!isCodeWindow) {
+  void useStore.getState().init();
+  void startNotifications();
+}
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <App />
+    {isCodeWindow ? (
+      <CodeViewerApp cwd={params.get("cwd") ?? ""} title={params.get("title") ?? ""} />
+    ) : (
+      <App />
+    )}
   </StrictMode>,
 );

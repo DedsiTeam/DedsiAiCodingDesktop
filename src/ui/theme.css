@@ -21,9 +21,11 @@
   --radius: 0px;
   --shadow-card: 0 2px 10px rgba(0, 0, 0, 0.04);
   --shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.12);
+  --chat-max-width: 1280px;
+  --chat-gutter: clamp(4rem, 6cqi, 8rem);
   --mono: "Cascadia Code", Consolas, monospace;
   font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--g700);
   -webkit-font-smoothing: antialiased;
 }

@@ -7,7 +7,25 @@ import { AGENT_LIST, AGENTS } from "./agents";
 import { getDefaultAi, resolveDefaultAi, setDefaultAi } from "./aiSettings";
 import { backend } from "./backend";
 import { useStore } from "./store";
-import { DEFAULT_THEME_COLOR, DEFAULT_THEME_NAME, THEME_PRESETS, getThemeColor, normalizeHex, resetThemeColor, setThemeColor } from "./theme";
+import {
+  CHAT_WIDTH_OPTIONS,
+  DEFAULT_THEME_NAME,
+  FONT_SIZE_OPTIONS,
+  MONO_FONT_OPTIONS,
+  THEME_PRESETS,
+  getUiPreferences,
+  isDefaultUiPreferences,
+  normalizeHex,
+  resetAllUiPreferences,
+  setChatWidth,
+  setFontSize,
+  setMonoFont,
+  setThemeColor,
+  type ChatWidthPreset,
+  type FontSizePreset,
+  type MonoFontPreset,
+  type UiPreferences,
+} from "./theme";
 import type { AgentId } from "./types";
 import { Button, IconButton, Indicator, cx } from "./ui";
 import "./SettingsPanel.css";
@@ -35,12 +53,12 @@ const PAGE_TITLE: Record<SettingsPage, string> = {
 };
 
 function UiSettingsSection() {
-  const [color, setColor] = useState<string>(() => getThemeColor());
-  const [hexInput, setHexInput] = useState<string>(() => getThemeColor().toUpperCase());
+  const [prefs, setPrefs] = useState<UiPreferences>(() => getUiPreferences());
+  const [hexInput, setHexInput] = useState<string>(() => getUiPreferences().themeColor.toUpperCase());
 
   const applyColor = (next: string) => {
     const applied = setThemeColor(next);
-    setColor(applied);
+    setPrefs((prev) => ({ ...prev, themeColor: applied }));
     setHexInput(applied.toUpperCase());
   };
 
@@ -49,23 +67,41 @@ function UiSettingsSection() {
     const parsed = normalizeHex(value);
     if (parsed) {
       const applied = setThemeColor(parsed);
-      setColor(applied);
+      setPrefs((prev) => ({ ...prev, themeColor: applied }));
     }
   };
 
   const handleHexBlur = () => {
     const parsed = normalizeHex(hexInput);
     if (parsed) applyColor(parsed);
-    else setHexInput(color.toUpperCase());
+    else setHexInput(prefs.themeColor.toUpperCase());
+  };
+
+  const handleFontSize = (preset: FontSizePreset) => {
+    const applied = setFontSize(preset);
+    setPrefs((prev) => ({ ...prev, fontSize: applied }));
+  };
+
+  const handleChatWidth = (preset: ChatWidthPreset) => {
+    const applied = setChatWidth(preset);
+    setPrefs((prev) => ({ ...prev, chatWidth: applied }));
+  };
+
+  const handleMonoFont = (preset: MonoFontPreset) => {
+    const applied = setMonoFont(preset);
+    setPrefs((prev) => ({ ...prev, monoFont: applied }));
   };
 
   const handleReset = () => {
-    const applied = resetThemeColor();
-    setColor(applied);
-    setHexInput(applied.toUpperCase());
+    const reset = resetAllUiPreferences();
+    setPrefs(reset);
+    setHexInput(reset.themeColor.toUpperCase());
   };
 
-  const isDefault = color === DEFAULT_THEME_COLOR;
+  const isDefault = isDefaultUiPreferences(prefs);
+  const currentFontSizeOption = FONT_SIZE_OPTIONS.find((item) => item.id === prefs.fontSize) ?? FONT_SIZE_OPTIONS[1];
+  const currentChatWidthOption = CHAT_WIDTH_OPTIONS.find((item) => item.id === prefs.chatWidth) ?? CHAT_WIDTH_OPTIONS[0];
+  const currentMonoFontOption = MONO_FONT_OPTIONS.find((item) => item.id === prefs.monoFont) ?? MONO_FONT_OPTIONS[0];
 
   return (
     <section aria-label="UI 设置">
@@ -82,12 +118,12 @@ function UiSettingsSection() {
             <strong className="settings-card-title">主题色</strong>
             <p className="settings-card-desc">自定义全局强调色（按钮、导航激活态、输入框聚焦边框等），默认为{DEFAULT_THEME_NAME}。</p>
           </div>
-          <span className="theme-current-code">{color.toUpperCase()}</span>
+          <span className="theme-current-code">{prefs.themeColor.toUpperCase()}</span>
         </div>
 
         <div className="theme-swatches" role="radiogroup" aria-label="预设主题色">
           {THEME_PRESETS.map((preset) => {
-            const active = color === preset.color;
+            const active = prefs.themeColor === preset.color;
             return (
               <button
                 key={preset.color}
@@ -113,10 +149,10 @@ function UiSettingsSection() {
               type="color"
               className="theme-picker-input"
               aria-label="选择自定义主题色"
-              value={color}
+              value={prefs.themeColor}
               onChange={(e) => applyColor(e.target.value)}
             />
-            <span className="theme-picker-preview" style={{ background: color }} />
+            <span className="theme-picker-preview" style={{ background: prefs.themeColor }} />
           </label>
           <input
             type="text"
@@ -136,6 +172,125 @@ function UiSettingsSection() {
           <Button variant="primary" size="sm" onClick={() => undefined} tabIndex={-1}>
             按钮预览
           </Button>
+        </div>
+      </div>
+
+      <div className="settings-card">
+        <div className="settings-card-head">
+          <div>
+            <strong className="settings-card-title">界面字号</strong>
+            <p className="settings-card-desc">调整全局基准字号，同步缩放界面排版与对话阅读尺寸。</p>
+          </div>
+          <span className="theme-current-code">{currentFontSizeOption.px}px</span>
+        </div>
+
+        <div className="ui-pref-grid ui-pref-grid--3" role="radiogroup" aria-label="界面字号">
+          {FONT_SIZE_OPTIONS.map((option) => {
+            const active = prefs.fontSize === option.id;
+            return (
+              <button
+                key={option.id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                className={cx("ui-pref-option", active && "is-active")}
+                onClick={() => handleFontSize(option.id)}
+              >
+                <div className="ui-pref-option-head">
+                  <span className="ui-pref-option-label">
+                    <span>{option.label}</span>
+                    <span className="ui-pref-option-meta">{option.px}px</span>
+                  </span>
+                  {active && <Check size={13} strokeWidth={2.5} className="ui-pref-check" />}
+                </div>
+                <span className="ui-pref-option-desc">{option.desc}</span>
+                <span className="ui-fontsize-sample" style={{ fontSize: `${option.px}px` }}>
+                  代码与对话排版预览 Aa 123
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="settings-card">
+        <div className="settings-card-head">
+          <div>
+            <strong className="settings-card-title">对话宽度</strong>
+            <p className="settings-card-desc">控制聊天内容与输入框的最大显示宽度，适配不同屏幕与阅读习惯。</p>
+          </div>
+          <span className="theme-current-code">
+            {currentChatWidthOption.label} · {currentChatWidthOption.valueLabel}
+          </span>
+        </div>
+
+        <div className="ui-pref-grid ui-pref-grid--4" role="radiogroup" aria-label="对话宽度">
+          {CHAT_WIDTH_OPTIONS.map((option) => {
+            const active = prefs.chatWidth === option.id;
+            return (
+              <button
+                key={option.id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                className={cx("ui-pref-option", active && "is-active")}
+                onClick={() => handleChatWidth(option.id)}
+              >
+                <div className="ui-pref-option-head">
+                  <span className="ui-pref-option-label">{option.label}</span>
+                  {active && <Check size={13} strokeWidth={2.5} className="ui-pref-check" />}
+                </div>
+                <span className="ui-pref-option-meta">{option.valueLabel}</span>
+                <span className="ui-width-track" aria-hidden="true">
+                  <span className="ui-width-bar" style={{ width: `${Math.round(option.ratio * 100)}%` }} />
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="settings-card">
+        <div className="settings-card-head">
+          <div>
+            <strong className="settings-card-title">代码与终端字体</strong>
+            <p className="settings-card-desc">设置代码块、Diff 视图与内置终端使用的等宽字体栈（需本地已安装对应字体）。</p>
+          </div>
+          <span className="theme-current-code">{currentMonoFontOption.label}</span>
+        </div>
+
+        <div className="ui-pref-grid ui-pref-grid--2" role="radiogroup" aria-label="代码与终端字体">
+          {MONO_FONT_OPTIONS.map((option) => {
+            const active = prefs.monoFont === option.id;
+            return (
+              <button
+                key={option.id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                className={cx("ui-pref-option", active && "is-active")}
+                onClick={() => handleMonoFont(option.id)}
+              >
+                <div className="ui-pref-option-head">
+                  <span className="ui-pref-option-label" style={{ fontFamily: option.stack }}>
+                    {option.label}
+                  </span>
+                  {active && <Check size={13} strokeWidth={2.5} className="ui-pref-check" />}
+                </div>
+                <span className="ui-pref-option-desc">{option.desc}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="ui-mono-preview" aria-label="等宽字体预览">
+          <div className="ui-mono-preview-head">
+            <span>代码预览</span>
+            <span className="ui-mono-preview-stack">{currentMonoFontOption.stack}</span>
+          </div>
+          <pre className="ui-mono-preview-code">
+            <code>{`const ui = { theme: "${prefs.themeColor}", fontSize: ${currentFontSizeOption.px}, radius: 0 };\nfunction format(n: number) { return n >= 10 ? \`0x\${n}\` : "01IlO0"; }`}</code>
+          </pre>
         </div>
       </div>
     </section>

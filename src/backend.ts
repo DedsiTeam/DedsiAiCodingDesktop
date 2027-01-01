@@ -130,12 +130,27 @@ export interface CanvasContentRecord {
   items: unknown[];
 }
 
-export interface CanvasTemplateRecord {
-  id: string;
+export interface CodeTreeEntry {
   name: string;
-  description: string;
-  items: unknown[];
-  createdAt: number;
+  path: string;
+  isDir: boolean;
+  ext: string;
+}
+
+export interface CodeFileContent {
+  path: string;
+  content: string;
+  size: number;
+  binary: boolean;
+  truncated: boolean;
+}
+
+export interface CodeSymbolLocation {
+  path: string;
+  line: number;
+  column: number;
+  kind: string;
+  preview: string;
 }
 
 export const backend = {
@@ -252,12 +267,14 @@ export const backend = {
   canvasLoadContent: (id: string) => invoke<CanvasContentRecord>("canvas_load_content", { id }),
   canvasSaveContent: (id: string, view: CanvasViewRecord, items: unknown[]) =>
     invoke<void>("canvas_save_content", { id, view, items }),
-  canvasListTemplates: () => invoke<CanvasTemplateRecord[]>("canvas_list_templates"),
-  canvasSaveTemplate: (name: string, description: string, items: unknown[]) =>
-    invoke<CanvasTemplateRecord>("canvas_save_template", { name, description, items }),
-  canvasDeleteTemplate: (id: string) => invoke<boolean>("canvas_delete_template", { id }),
   canvasSaveExport: (path: string, content: string, isBase64: boolean) =>
     invoke<void>("canvas_save_export", { path, content, isBase64 }),
+  codeListDir: (root: string, rel = "") => invoke<CodeTreeEntry[]>("code_list_dir", { root, rel }),
+  codeReadFile: (root: string, rel: string) => invoke<CodeFileContent>("code_read_file", { root, rel }),
+  codeFindDefinitions: (root: string, currentFile: string, symbol: string) =>
+    invoke<CodeSymbolLocation[]>("code_find_definitions", { root, currentFile, symbol }),
+  openCodeWindow: (cwd: string, title: string) => invoke<void>("open_code_window", { cwd, title }),
+  closeCodeWindow: () => invoke<void>("close_code_window"),
 };
 
 export function toImageInput(dataUrl: string): ImageInput {

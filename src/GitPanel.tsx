@@ -567,8 +567,10 @@ export function GitWorkspace({
                   }}
                 >
                   <strong>{commit.subject || "（无说明）"}</strong>
-                  <span>
-                    {commit.short} · {commit.author} · {formatTime(commit.time)}
+                  <span className="git-commit-meta">
+                    <span className="git-commit-hash">{commit.short}</span>
+                    <span className="git-commit-author">{commit.author}</span>
+                    <span className="git-commit-time">{formatTime(commit.time)}</span>
                   </span>
                 </button>
               ))}

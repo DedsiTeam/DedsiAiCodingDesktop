@@ -10,6 +10,7 @@ import {
   Pencil,
   Plus,
   Search,
+  Send,
   Trash2,
   X,
 } from "lucide-react";
@@ -33,6 +34,7 @@ interface TodoWorkspaceProps {
   onClose: () => void;
   leaving?: boolean;
   onSlideEnd?: () => void;
+  onDispatchTodo?: (item: TodoItem) => void;
 }
 
 const FILTER_TABS: { key: TodoFilter; label: string }[] = [
@@ -43,7 +45,7 @@ const FILTER_TABS: { key: TodoFilter; label: string }[] = [
   { key: "all", label: "全部" },
 ];
 
-export function TodoWorkspace({ onClose, leaving = false, onSlideEnd }: TodoWorkspaceProps) {
+export function TodoWorkspace({ onClose, leaving = false, onSlideEnd, onDispatchTodo }: TodoWorkspaceProps) {
   const [items, setItems] = useState<TodoItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<TodoFilter>("pending");
@@ -67,6 +69,17 @@ export function TodoWorkspace({ onClose, leaving = false, onSlideEnd }: TodoWork
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    const onTodoUpdated = (event: Event) => {
+      const updated = (event as CustomEvent<{ todo?: TodoItem }>).detail?.todo;
+      if (!updated) return;
+      setItems((prev) => prev.map((it) => (it.id === updated.id ? updated : it)));
+      setViewing((prev) => (prev?.id === updated.id ? updated : prev));
+    };
+    window.addEventListener("todo-updated", onTodoUpdated);
+    return () => window.removeEventListener("todo-updated", onTodoUpdated);
+  }, []);
 
   const counts = useMemo(() => {
     const todo = items.filter((i) => i.status === 0).length;
@@ -134,6 +147,7 @@ export function TodoWorkspace({ onClose, leaving = false, onSlideEnd }: TodoWork
       });
       setItems((prev) => prev.map((it) => (it.id === updated.id ? updated : it)));
       setViewing((prev) => (prev?.id === updated.id ? updated : prev));
+      return updated;
     } else {
       const created = await backend.todoCreate({
         title: data.title,
@@ -144,6 +158,7 @@ export function TodoWorkspace({ onClose, leaving = false, onSlideEnd }: TodoWork
         dueDate: data.dueDate,
       });
       setItems((prev) => [created, ...prev]);
+      return created;
     }
   };
 
@@ -322,6 +337,14 @@ export function TodoWorkspace({ onClose, leaving = false, onSlideEnd }: TodoWork
                         </button>
                         <h3 className="todo-card-title">{item.title}</h3>
                         <div className="todo-card-actions" onClick={(e) => e.stopPropagation()}>
+                          {onDispatchTodo && (
+                            <IconButton
+                              size="sm"
+                              label="派发给 AI"
+                              icon={<Send size={13} />}
+                              onClick={() => onDispatchTodo(item)}
+                            />
+                          )}
                           <IconButton
                             size="sm"
                             label="编辑"
@@ -384,6 +407,7 @@ export function TodoWorkspace({ onClose, leaving = false, onSlideEnd }: TodoWork
           item={editing.item}
           onClose={() => setEditing({ open: false, item: null })}
           onSave={handleSave}
+          onDispatch={onDispatchTodo}
         />
       )}
 
@@ -397,6 +421,14 @@ export function TodoWorkspace({ onClose, leaving = false, onSlideEnd }: TodoWork
           }}
           onDelete={(it) => setConfirmDelete(it)}
           onStatusChange={(it, st) => void handleStatusChange(it, st)}
+          onDispatch={
+            onDispatchTodo
+              ? (it) => {
+                  setViewing(null);
+                  onDispatchTodo(it);
+                }
+              : undefined
+          }
         />
       )}
 

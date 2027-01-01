@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { sessionCwd, uid } from "./agents";
+import { AGENTS, sessionCwd, uid } from "./agents";
 import { backend, toImageInput, type SessionEvent, type TodoItemRecord } from "./backend";
 import { applyEvent, settle } from "./chat/transcript";
 import { notifySession } from "./notify";
@@ -603,6 +603,20 @@ export const useStore = create<State>((set, get) => {
     toggleMaximize: (id) => set((st) => ({ maximized: st.maximized === id ? null : id })),
 
     bindPane: async (paneId, agent, projectPath, worktreePath = null) => {
+      const norm = (value: string) => value.replace(/[\\/]+/g, "/").replace(/\/$/, "").toLowerCase();
+      const targetNorm = norm(projectPath);
+      const sameProject = get().panes.filter(
+        (p) => p.id !== paneId && p.agent && p.projectPath && norm(p.projectPath) === targetNorm,
+      );
+      if (sameProject.some((p) => p.agent === agent)) {
+        throw new Error(`该项目已打开 ${AGENTS[agent].name} 面板，一个项目配合同一个 AI 仅支持打开一个面板`);
+      }
+      if (sameProject.length > 0 && !worktreePath) {
+        throw new Error("该项目已有其他 AI 面板，新增面板必须使用独立分支 Worktree");
+      }
+      if (worktreePath && sameProject.some((p) => p.worktreePath && norm(p.worktreePath) === norm(worktreePath))) {
+        throw new Error("该 Worktree 已在其他面板使用，请选择或新建其他分支工作树");
+      }
       const cwd = worktreePath || projectPath;
       if (worktreePath) await backend.checkWorktree(projectPath, cwd);
       await get().addProject(projectPath);
