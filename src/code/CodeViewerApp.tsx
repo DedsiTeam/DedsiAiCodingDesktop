@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import {
-  ArrowLeft,
-  ArrowRight,
   ChevronDown,
   ChevronRight,
   Code2,
@@ -473,34 +471,6 @@ export function CodeViewerApp({ cwd, title }: { cwd: string; title: string }) {
           <strong className="code-topbar-title" title={cwd}>
             {title || baseName(cwd)}
           </strong>
-          <div className="code-nav-btns">
-            <IconButton
-              size="sm"
-              label="后退 (Alt+←)"
-              disabled={historyIndex <= 0}
-              icon={<ArrowLeft size={14} />}
-              onClick={goBack}
-            />
-            <IconButton
-              size="sm"
-              label="前进 (Alt+→)"
-              disabled={historyIndex < 0 || historyIndex >= history.length - 1}
-              icon={<ArrowRight size={14} />}
-              onClick={goForward}
-            />
-          </div>
-          <button
-            type="button"
-            className="code-quick-trigger"
-            onClick={() => {
-              setQuickOpen(true);
-              setQuickQuery("");
-            }}
-          >
-            <Search size={13} />
-            <span>快速打开文件…</span>
-            <kbd>⌘P</kbd>
-          </button>
         </div>
 
         <div className="code-topbar-right">

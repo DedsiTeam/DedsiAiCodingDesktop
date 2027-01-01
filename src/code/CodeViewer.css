@@ -42,43 +42,6 @@
   max-width: 240px;
 }
 
-.code-nav-btns {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-}
-
-.code-quick-trigger {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 28px;
-  min-width: 220px;
-  padding: 0 10px;
-  background: var(--g50);
-  border: 1px solid var(--line);
-  border-radius: 0;
-  color: var(--g500);
-  font-size: 12px;
-  transition: border-color 0.15s, background 0.15s;
-}
-
-.code-quick-trigger:hover {
-  border-color: var(--g300);
-  background: var(--white);
-  color: var(--g700);
-}
-
-.code-quick-trigger kbd {
-  margin-left: auto;
-  padding: 1px 5px;
-  font-family: var(--mono);
-  font-size: 10.5px;
-  background: var(--white);
-  border: 1px solid var(--line);
-  color: var(--g500);
-}
-
 .code-status-flash {
   font-size: 12px;
   color: var(--theme-text);

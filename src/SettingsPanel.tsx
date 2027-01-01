@@ -254,7 +254,7 @@ function UiSettingsSection() {
         <div className="settings-card-head">
           <div>
             <strong className="settings-card-title">代码与终端字体</strong>
-            <p className="settings-card-desc">设置代码块、Diff 视图与内置终端使用的等宽字体栈（需本地已安装对应字体）。</p>
+            <p className="settings-card-desc">切换代码块、Diff 视图、代码查看器与内置终端使用的等宽字体。</p>
           </div>
           <span className="theme-current-code">{currentMonoFontOption.label}</span>
         </div>

@@ -65,7 +65,7 @@ export const CHAT_WIDTH_OPTIONS: ChatWidthOption[] = [
   { id: "full", label: "铺满", valueLabel: "100%", maxWidth: "100%", gutter: "2rem", ratio: 1 },
 ];
 
-export type MonoFontPreset = "default" | "jetbrains" | "fira" | "sf";
+export type MonoFontPreset = "default" | "menlo" | "ptmono" | "courier";
 export const DEFAULT_MONO_FONT: MonoFontPreset = "default";
 
 export interface MonoFontOption {
@@ -78,27 +78,27 @@ export interface MonoFontOption {
 export const MONO_FONT_OPTIONS: MonoFontOption[] = [
   {
     id: "default",
-    label: "系统默认",
-    desc: "Cascadia Code / Consolas",
-    stack: '"Cascadia Code", Consolas, monospace',
+    label: "现代等宽",
+    desc: "SF Mono / Cascadia Code",
+    stack: 'ui-monospace, "SF Mono", "Cascadia Code", "Segoe UI Mono", monospace',
   },
   {
-    id: "jetbrains",
-    label: "JetBrains Mono",
-    desc: "专为代码阅读设计的等宽字形",
-    stack: '"JetBrains Mono", "Cascadia Code", Consolas, monospace',
+    id: "menlo",
+    label: "Menlo / Consolas",
+    desc: "经典 IDE 等宽字形",
+    stack: 'Menlo, Consolas, "DejaVu Sans Mono", monospace',
   },
   {
-    id: "fira",
-    label: "Fira Code",
-    desc: "清晰几何比例与编程连字支持",
-    stack: '"Fira Code", "Cascadia Code", Consolas, monospace',
+    id: "ptmono",
+    label: "PT Mono",
+    desc: "清爽几何比例与斜杠零",
+    stack: '"PT Mono", "Andale Mono", "Lucida Console", monospace',
   },
   {
-    id: "sf",
-    label: "SF Mono",
-    desc: "macOS 原生等宽字体栈",
-    stack: '"SF Mono", Menlo, Monaco, "Cascadia Code", Consolas, monospace',
+    id: "courier",
+    label: "Courier New",
+    desc: "经典打字机衬线等宽",
+    stack: '"Courier New", Courier, monospace',
   },
 ];
 
@@ -258,7 +258,7 @@ export function setChatWidth(preset: ChatWidthPreset): ChatWidthPreset {
 export function getMonoFont(): MonoFontPreset {
   try {
     const saved = localStorage.getItem(STORAGE_KEY_MONO_FONT);
-    if (saved === "default" || saved === "jetbrains" || saved === "fira" || saved === "sf") return saved;
+    if (saved === "default" || saved === "menlo" || saved === "ptmono" || saved === "courier") return saved;
   } catch {
     // Ignore storage read failures.
   }
