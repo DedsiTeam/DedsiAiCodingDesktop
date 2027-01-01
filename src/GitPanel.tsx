@@ -594,47 +594,57 @@ export function GitWorkspace({
               disabled={locked || generatingCommit}
               onChange={(event) => setMessage(event.target.value)}
             />
-            <div className="git-commit-stack">
-              <IconButton
+            <div className="git-commit-actions">
+              <Button
                 className="git-ai-btn"
-                label={
+                size="sm"
+                title={
                   generatingCommit
                     ? "正在生成提交说明…"
                     : defaultAi
-                      ? `AI 生成中文提交说明（${AGENTS[defaultAi].name}）`
+                      ? `使用 ${AGENTS[defaultAi].name} 生成中文提交说明`
                       : "未检测到可用 AI（请前往设置 → AI）"
                 }
                 disabled={locked || generatingCommit || !defaultAi || (staged.length === 0 && changed.length === 0)}
-                icon={generatingCommit ? <Indicator variant="loading" /> : <Sparkles size={15} />}
+                icon={generatingCommit ? <Indicator variant="loading" /> : <Sparkles size={13} />}
                 onClick={() => void generateCommitMessage()}
-              />
-              <IconButton
-                label="提交已暂存"
-                variant="primary"
-                disabled={locked || generatingCommit || staged.length === 0 || !message.trim()}
-                icon={<Check size={16} />}
-                onClick={() =>
-                  void run(async () => {
-                    const next = await backend.gitCommit(target.project.path, target.cwd, message);
-                    setMessage("");
-                    setSyncReady(true);
-                    return next;
-                  })
-                }
-              />
+              >
+                {generatingCommit ? "生成中…" : "AI 生成"}
+              </Button>
+              <div className="git-commit-actions-row">
+                <Button
+                  className="git-commit-submit"
+                  variant="primary"
+                  size="sm"
+                  title="提交已暂存"
+                  disabled={locked || generatingCommit || staged.length === 0 || !message.trim()}
+                  icon={<Check size={14} />}
+                  onClick={() =>
+                    void run(async () => {
+                      const next = await backend.gitCommit(target.project.path, target.cwd, message);
+                      setMessage("");
+                      setSyncReady(true);
+                      return next;
+                    })
+                  }
+                >
+                  提交
+                </Button>
+                <IconButton
+                  className="git-sync-btn"
+                  label={remote === "sync" ? REMOTE_BUSY.sync : "同步"}
+                  disabled={locked || generatingCommit || !syncReady}
+                  aria-busy={remote === "sync"}
+                  icon={<RefreshCw size={14} className={remote === "sync" ? "spinning" : undefined} />}
+                  onClick={() =>
+                    void run(async () => {
+                      await backend.gitPull(target.project.path, target.cwd);
+                      return backend.gitPush(target.project.path, target.cwd);
+                    }, "sync")
+                  }
+                />
+              </div>
             </div>
-            <IconButton
-              label={remote === "sync" ? REMOTE_BUSY.sync : "同步"}
-              disabled={locked || generatingCommit || !syncReady}
-              aria-busy={remote === "sync"}
-              icon={<RefreshCw size={16} className={remote === "sync" ? "spinning" : undefined} />}
-              onClick={() =>
-                void run(async () => {
-                  await backend.gitPull(target.project.path, target.cwd);
-                  return backend.gitPush(target.project.path, target.cwd);
-                }, "sync")
-              }
-            />
           </footer>
         )}
       </div>

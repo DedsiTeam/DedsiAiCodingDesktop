@@ -1970,11 +1970,11 @@ body:has(.hidden-panes) .ui-toast {
 .git-branch-error {
   color: #9b2c2c;
 }
-.git-workspace .ui-btn {
+.git-workspace .ui-btn:not(.ui-btn--primary) {
   background: var(--white);
   border-color: var(--line);
 }
-.git-workspace .ui-btn:hover:not(:disabled) {
+.git-workspace .ui-btn:not(.ui-btn--primary):hover:not(:disabled) {
   background: var(--g50);
 }
 .git-workspace .ui-input {
@@ -2115,28 +2115,54 @@ body:has(.hidden-panes) .ui-toast {
   background: var(--g100);
 }
 .git-commit-bar {
-  padding: 8px 12px;
+  padding: 10px 12px;
   border-top: 1px solid var(--g200);
-  align-items: flex-end;
+  align-items: stretch;
+  gap: 8px;
 }
-.git-commit-stack {
+.git-commit-actions {
   display: flex;
   flex-direction: column;
+  justify-content: space-between;
   gap: 6px;
   flex: none;
+  width: 112px;
+}
+.git-commit-actions-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 .git-ai-btn {
+  width: 100%;
+  border: 1px solid var(--line);
+  background: var(--white);
+  color: var(--g700);
+}
+.git-ai-btn:hover:not(:disabled) {
+  border-color: var(--theme);
+  background: var(--theme-soft);
+  color: var(--theme-text);
+}
+.git-commit-submit {
+  flex: 1;
+  min-width: 0;
+}
+.git-sync-btn {
+  width: 28px;
+  height: 28px;
   border: 1px solid var(--line);
   background: var(--white);
   color: var(--g600);
 }
-.git-ai-btn:hover:not(:disabled) {
+.git-sync-btn:hover:not(:disabled) {
   border-color: var(--theme);
   background: var(--white);
   color: var(--theme);
 }
 .git-commit-bar .ui-textarea {
   flex: 1;
+  min-height: 62px;
   border: 1px solid var(--line);
   border-radius: 0;
   padding: 8px;
