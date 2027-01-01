@@ -45,7 +45,7 @@ export const DDD_DEFS: DddNodeDef[] = [
     badgeBgHex: "#DBEAFE",
     borderHex: "#7CB1F8",
     dividerHex: "#D8E7FE",
-    width: 276,
+    width: 280,
     height: 168,
     defaultText:
       "ShippingAddress 收货地址\n+ Id: Guid // 地址ID\n+ Receiver: string // 收货人\n+ Detail: string // 详细地址",
@@ -78,7 +78,7 @@ export const DDD_DEFS: DddNodeDef[] = [
     badgeBgHex: "#FEF3C7",
     borderHex: "#F4B459",
     dividerHex: "#FBE5BA",
-    width: 292,
+    width: 310,
     height: 168,
     defaultText:
       "OrderPlacedEvent\n+ OrderId: Guid // 订单ID\n+ OccurredAt: DateTime // 发生时间\n+ TotalAmount: decimal // 订单总额",

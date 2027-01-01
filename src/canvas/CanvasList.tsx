@@ -174,14 +174,30 @@ export function CanvasList({ onOpenCanvas, onCloseWorkspace }: CanvasListProps) 
   };
 
   const saveCanvasDialog = async () => {
-    if (!canvasDialog.title.trim()) return;
-    await backend.canvasSave(
+    const title = canvasDialog.title.trim();
+    if (!title) return;
+    const isNew = !canvasDialog.doc;
+    const description = canvasDialog.description.trim();
+    const folderId = canvasDialog.folderId || null;
+    const id = await backend.canvasSave(
       canvasDialog.doc?.id ?? null,
-      canvasDialog.title.trim(),
-      canvasDialog.description.trim(),
-      canvasDialog.folderId || null,
+      title,
+      description,
+      folderId,
     );
     setCanvasDialog((s) => ({ ...s, open: false }));
+    if (isNew) {
+      const folderName = folderId ? folders.find((f) => f.id === folderId)?.name ?? null : null;
+      onOpenCanvas({
+        id,
+        title,
+        description,
+        updatedAt: Date.now(),
+        folderId,
+        folderName,
+      });
+      return;
+    }
     await load();
   };
 

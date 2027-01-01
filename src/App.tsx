@@ -210,10 +210,22 @@ export default function App() {
   return (
     <div className={cx("app", maximized && !workspace && "is-fullscreen", dragging && "is-dragging")}>
       <header className="topbar">
-        <div className="brand" title={import.meta.env.DEV ? "DedsiAiCoding Dev" : "DedsiAiCoding"}>
+        <button
+          type="button"
+          className={cx("brand", workspace === null && "is-active")}
+          aria-label="返回 AI 对话面板"
+          title={
+            workspace !== null
+              ? "返回 AI 对话面板"
+              : import.meta.env.DEV
+                ? "DedsiAiCoding Dev"
+                : "DedsiAiCoding"
+          }
+          onClick={closeWorkspace}
+        >
           <Avatar text="D" src={logo} size={28} />
           <span className="brand-name">{import.meta.env.DEV ? "DedsiAiCoding Dev" : "DedsiAiCoding"}</span>
-        </div>
+        </button>
         <div className="topbar-actions" role="group" aria-label="面板工具">
           <IconButton
             label="待办事项"
