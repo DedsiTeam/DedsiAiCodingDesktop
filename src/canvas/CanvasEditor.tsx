@@ -60,7 +60,7 @@ import { buildAnimatedHtml, renderCanvasToPngBase64 } from "./export";
 import { AiDiagramDialog } from "./AiDiagramDialog";
 import { MermaidDialog } from "./MermaidDialog";
 import { parseMermaidToCanvas } from "./mermaid";
-import { ALL_SHAPES, buildShapeSvgPath, getShape, type ShapeDef } from "./shapes";
+import { ALL_SHAPES, buildShapeSvgPath, type ShapeDef } from "./shapes";
 import {
   NOTE_COLORS,
   STROKE_COLORS,
@@ -918,24 +918,25 @@ export function CanvasEditor({ doc, onBack }: CanvasEditorProps) {
     scheduleSave();
   };
 
-  // Drag-and-drop from Shape Drawer / Todo Drawer directly onto stage
-  const handleStageDrop = (e: React.DragEvent) => {
-    e.preventDefault();
-    const world = screenToWorld(e.clientX, e.clientY);
-    const shapeKey = e.dataTransfer.getData("application/x-dedsi-shape");
-    if (shapeKey) {
-      addShapeAt(getShape(shapeKey), world);
-      return;
-    }
-    const todoRaw = e.dataTransfer.getData("application/x-dedsi-todo");
-    if (todoRaw) {
-      try {
-        const todo = JSON.parse(todoRaw) as TodoItemRecord;
-        addTodoCardAt(todo, world);
-      } catch {
-        // ignore
+  // Native desktop file drops take over HTML drag events. Keep drawer moves local.
+  const startDrawerDrag = (event: React.PointerEvent, place: (point: { x: number; y: number }) => void) => {
+    if (event.button !== 0) return;
+    const source = event.currentTarget;
+    const finish = (up: PointerEvent) => {
+      if (up.pointerId !== event.pointerId) return;
+      cleanup();
+      if (stageRef.current?.contains(up.target as Node) && !source.contains(up.target as Node)) {
+        place(screenToWorld(up.clientX, up.clientY));
       }
-    }
+    };
+    const cleanup = () => {
+      window.removeEventListener("pointerup", finish);
+      window.removeEventListener("pointercancel", cleanup);
+      window.removeEventListener("blur", cleanup);
+    };
+    window.addEventListener("pointerup", finish);
+    window.addEventListener("pointercancel", cleanup);
+    window.addEventListener("blur", cleanup);
   };
 
   // Stage pointer down: pan, place tool, arrow hit-test, or marquee selection
@@ -1781,8 +1782,6 @@ export function CanvasEditor({ doc, onBack }: CanvasEditorProps) {
           onPointerDown={handleStagePointerDown}
           onDoubleClick={handleStageDoubleClick}
           onContextMenu={(e) => openContextMenu(e, null)}
-          onDragOver={(e) => e.preventDefault()}
-          onDrop={handleStageDrop}
         >
           {/* Dot Grid Background */}
           <div
@@ -1922,13 +1921,9 @@ export function CanvasEditor({ doc, onBack }: CanvasEditorProps) {
                           <button
                             key={shape.key}
                             type="button"
-                            draggable
                             className="canvas-shape-btn"
                             title={`${shape.name}（点击或拖入画布）`}
-                            onDragStart={(e) => {
-                              e.dataTransfer.setData("application/x-dedsi-shape", shape.key);
-                              e.dataTransfer.effectAllowed = "copy";
-                            }}
+                            onPointerDown={(e) => startDrawerDrag(e, (point) => addShapeAt(shape, point))}
                             onClick={() => addShapeAt(shape)}
                           >
                             <svg width="36" height="26" viewBox="0 0 36 26">
@@ -1983,12 +1978,8 @@ export function CanvasEditor({ doc, onBack }: CanvasEditorProps) {
                       <button
                         key={t.id}
                         type="button"
-                        draggable
                         className={cx("canvas-drawer-todo", onCanvas && "is-placed")}
-                        onDragStart={(e) => {
-                          e.dataTransfer.setData("application/x-dedsi-todo", JSON.stringify(t));
-                          e.dataTransfer.effectAllowed = "copy";
-                        }}
+                        onPointerDown={(e) => startDrawerDrag(e, (point) => addTodoCardAt(t, point))}
                         onClick={() => addTodoCardAt(t)}
                       >
                         <div className="canvas-drawer-todo-title">{t.title}</div>

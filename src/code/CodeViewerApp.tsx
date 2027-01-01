@@ -1,3 +1,4 @@
+import { dragCodePath } from "../fileDrop";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import {
   ChevronDown,
@@ -421,6 +422,7 @@ export function CodeViewerApp({ cwd, title }: { cwd: string; title: string }) {
           <button
             type="button"
             data-tree-path={entry.path}
+            onPointerDown={(e) => dragCodePath(e, `${cwd}/${entry.path}`)}
             className={cx("code-tree-row", isActive && "is-active")}
             style={{ paddingLeft: 10 + depth * 14 }}
             title={entry.path}
@@ -520,6 +522,7 @@ export function CodeViewerApp({ cwd, title }: { cwd: string; title: string }) {
                       type="button"
                       className={cx("code-tree-row code-tree-flat", activePath === rel && "is-active")}
                       title={rel}
+                      onPointerDown={(e) => dragCodePath(e, `${cwd}/${rel}`)}
                       onClick={() => void openFile(rel)}
                     >
                       <FileCode2

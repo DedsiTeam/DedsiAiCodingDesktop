@@ -1,11 +1,13 @@
+import { useFileDrop } from "../fileDrop";
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
-import { ArrowUp, Brain, Check, CheckCircle2, Cpu, ImagePlus, ListTodo, ShieldCheck, SlidersHorizontal, Square, Undo2, X } from "lucide-react";
+import { ArrowUp, Brain, CalendarCheck, Check, CheckCircle2, Cpu, ImagePlus, ListTodo, ShieldCheck, SlidersHorizontal, Square, Undo2, X } from "lucide-react";
 import { AGENTS, sessionCwd } from "../agents";
 import { backend, type TodoItemRecord } from "../backend";
 import { composerDrafts as drafts, useStore } from "../store";
 import { PRIORITY_LABEL, STATUS_LABEL, extractImages } from "../todos/types";
 import type { Choice, Session } from "../types";
 import { IconButton, PreviewImage, Select, Surface, Textarea } from "../ui";
+import { DAILY_SUMMARY_PROMPT, fileReferences } from "./messageActions";
 import { DraftWorktree } from "./DraftWorktree";
 import { PromptPicker } from "./PromptPicker";
 import { TodoPicker } from "./TodoPicker";
@@ -399,6 +401,26 @@ export function Composer({
     setText(next);
     focusCaret(next.length);
   };
+
+  useFileDrop(wrapRef, (paths) => {
+    const refs: string[] = [];
+    for (const path of new Set(paths)) {
+      if (!/\.(png|jpe?g|gif|webp)$/i.test(path)) {
+        refs.push(path);
+        continue;
+      }
+      const target = wrapRef.current;
+      void backend.readImageDataUrl(path).then((url) => {
+        if (target !== wrapRef.current) return;
+        if (url.length > Math.ceil(MAX_IMAGE / 3) * 4 + url.indexOf(",") + 1) {
+          setError("仅支持 10MB 以内的图片");
+          return;
+        }
+        setImages((cur) => [...cur, url]);
+      }).catch((error) => setError(String(error)));
+    }
+    if (refs.length) insertPrompt(fileReferences(cwd, refs) + " ");
+  }, ".chat");
 
   const focusCaret = (pos: number) => {
     requestAnimationFrame(() => {
@@ -899,6 +921,11 @@ export function Composer({
           )}
           <PromptPicker session={session} onInsert={insertPrompt} />
           <TodoPicker session={session} attachedIds={attachedTodoIds} onToggle={toggleTodo} />
+          <IconButton
+            label="每日工作总结"
+            icon={<CalendarCheck size={15} />}
+            onClick={() => insertPrompt(DAILY_SUMMARY_PROMPT)}
+          />
           <div className="spacer" />
           {session.loaded && !session.remoteId && session.status === "idle" && (
             <DraftWorktree paneId={paneId} session={session} busy={switchingTree} setBusy={setSwitchingTree} />

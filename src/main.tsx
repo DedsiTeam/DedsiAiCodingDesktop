@@ -4,6 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import "./ui";
 import App from "./App";
 import { CodeViewerApp } from "./code/CodeViewerApp";
+import { startFileDrops } from "./fileDrop";
 import { startNotifications } from "./notify";
 import { useStore } from "./store";
 import { initTheme } from "./theme";
@@ -41,6 +42,7 @@ if (!import.meta.env.DEV) {
 if (!isCodeWindow) {
   void useStore.getState().init();
   void startNotifications();
+  void startFileDrops().catch((error) => useStore.getState().setError(String(error)));
 }
 
 createRoot(document.getElementById("root")!).render(

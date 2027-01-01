@@ -6,6 +6,7 @@ import { backend } from "../backend";
 import { useStore } from "../store";
 import { Button, DatePicker, Dialog, ImagePreview, Indicator, Input, Select } from "../ui";
 import { RichTextEditor } from "./RichTextEditor";
+import "./TodoWorkspace.css";
 import {
   PRIORITY_LABEL,
   STATUS_LABEL,
@@ -154,6 +155,7 @@ function buildTodoAiPrompt(mode: TodoAiMode, title: string, contentText: string)
 }
 
 interface TodoEditorDialogProps {
+  initialMessage?: { title: string; text: string };
   item: TodoItem | null;
   onClose: () => void;
   onSave: (data: {
@@ -169,13 +171,13 @@ interface TodoEditorDialogProps {
   onDispatch?: (item: TodoItem) => void;
 }
 
-export function TodoEditorDialog({ item, onClose, onSave, onDispatch }: TodoEditorDialogProps) {
+export function TodoEditorDialog({ item, initialMessage, onClose, onSave, onDispatch }: TodoEditorDialogProps) {
   const available = useStore((s) => s.available);
   const defaultAi = resolveDefaultAi(available);
 
-  const [title, setTitle] = useState(item?.title ?? "");
-  const [contentHtml, setContentHtml] = useState(item?.contentHtml ?? "");
-  const [contentText, setContentText] = useState(item?.contentText ?? "");
+  const [title, setTitle] = useState(item?.title ?? initialMessage?.title ?? "");
+  const [contentHtml, setContentHtml] = useState(() => item?.contentHtml ?? plainTextToSafeHtml(initialMessage?.text ?? ""));
+  const [contentText, setContentText] = useState(item?.contentText ?? initialMessage?.text ?? "");
   const [priority, setPriority] = useState<TodoPriority>(item?.priority ?? 1);
   const [status, setStatus] = useState<TodoStatus>(item?.status ?? 0);
   const [dueDate, setDueDate] = useState(item?.dueDate ?? "");

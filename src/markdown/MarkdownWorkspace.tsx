@@ -1,3 +1,4 @@
+import { useFileDrop } from "../fileDrop";
 import {
   useCallback,
   useDeferredValue,
@@ -87,6 +88,7 @@ export function MarkdownWorkspace({ onClose, leaving = false, onSlideEnd }: Mark
   const deferredContent = useDeferredValue(content);
   const basePath = useMemo(() => extractDirPath(filePath), [filePath]);
 
+  const workspaceRef = useRef<HTMLElement>(null);
   const editorRef = useRef<CodeMirrorHandle>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const previewRef = useRef<HTMLDivElement>(null);
@@ -196,39 +198,40 @@ export function MarkdownWorkspace({ onClose, leaving = false, onSlideEnd }: Mark
     void performOpenDialog();
   }, [performOpenDialog]);
 
-  const handleFiles = useCallback(
-    async (files: FileList) => {
-      const list = Array.from(files);
-      const target = list.find((f) => ALLOWED_EXT.test(f.name)) ?? list[0];
-      if (!target) return;
-      if (!ALLOWED_EXT.test(target.name) && target.type && !target.type.startsWith("text/")) {
-        useStore.getState().setError(`不支持的文件格式：${target.name}（请拖入 .md 或文本文件）`);
-        return;
+  const importDocument = useCallback(async (fileName: string, read: () => Promise<string>) => {
+    try {
+      const content = await read();
+      const state = useMarkdownStore.getState();
+      const doc = { content, fileName, filePath: null };
+      if (state.content !== state.savedContent) {
+        setPendingAction({ kind: "load", ...doc });
+      } else {
+        loadDocument(doc);
+        showNotice(`已导入 ${fileName}`);
       }
-      try {
-        const text = await target.text();
-        const state = useMarkdownStore.getState();
-        if (state.content !== state.savedContent) {
-          setPendingAction({
-            kind: "load",
-            content: text,
-            fileName: target.name,
-            filePath: null,
-          });
-          return;
-        }
-        loadDocument({
-          content: text,
-          fileName: target.name,
-          filePath: null,
-        });
-        showNotice(`已导入 ${target.name}`);
-      } catch (error) {
-        useStore.getState().setError(`读取拖入文件失败：${String(error)}`);
-      }
-    },
-    [loadDocument, showNotice],
-  );
+    } catch (error) {
+      useStore.getState().setError(`读取拖入文件失败：${String(error)}`);
+    }
+  }, [loadDocument, showNotice]);
+
+  useFileDrop(workspaceRef, (paths) => {
+    const path = paths.find((path) => ALLOWED_EXT.test(path));
+    if (!path) {
+      useStore.getState().setError("请拖入 Markdown 或文本文件");
+      return;
+    }
+    void importDocument(extractFileName(path), () => backend.readTextFile(path));
+  });
+
+  const handleFiles = (files: FileList) => {
+    const target = Array.from(files).find((f) => ALLOWED_EXT.test(f.name)) ?? files[0];
+    if (!target) return;
+    if (!ALLOWED_EXT.test(target.name) && target.type && !target.type.startsWith("text/")) {
+      useStore.getState().setError(`不支持的文件格式：${target.name}（请拖入 .md 或文本文件）`);
+      return;
+    }
+    void importDocument(target.name, () => target.text());
+  };
 
   const confirmPending = useCallback(() => {
     const action = pendingAction;
@@ -364,6 +367,7 @@ export function MarkdownWorkspace({ onClose, leaving = false, onSlideEnd }: Mark
 
   return (
     <section
+      ref={workspaceRef}
       className={cx("markdown-workspace", leaving && "is-leaving", draggingSplit && "is-resizing")}
       onAnimationEnd={(e) => {
         if (e.target === e.currentTarget) onSlideEnd?.();

@@ -921,7 +921,10 @@ body:has(.hidden-panes) .ui-toast {
   width: 100%;
   min-width: 0;
 }
-.msg-copy {
+.msg-actions-assistant {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
   margin-left: -4px;
 }
 .msg-copy-user {
@@ -2356,4 +2359,11 @@ body:has(.hidden-panes) .ui-toast {
 .git-workspace .ui-textarea:disabled,
 .git-workspace .ui-input:has(input:disabled) {
   opacity: 0.45;
+}
+
+.chat.is-file-drop .composer,
+.markdown-workspace.is-file-drop,
+.todo-rte .is-file-drop {
+  outline: 2px solid var(--theme);
+  outline-offset: -2px;
 }

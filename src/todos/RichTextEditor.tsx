@@ -1,3 +1,4 @@
+import { useFileDrop } from "../fileDrop";
 import { useEffect, useRef } from "react";
 import {
   Bold,
@@ -73,6 +74,16 @@ export function RichTextEditor({ initialHtml, onChange, placeholder = "输入详
     }
     emitChange();
   };
+
+  useFileDrop(editorRef, async (paths) => {
+    for (const path of paths) {
+      try {
+        insertImageSrc(await backend.readImageDataUrl(path));
+      } catch {
+        // Ignore non-image files in mixed drops.
+      }
+    }
+  });
 
   const handlePickImage = async () => {
     try {

@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, useState } from "react";
 import {
   Brain,
   Check,
@@ -6,6 +6,8 @@ import {
   CircleCheck,
   CircleDot,
   FileText,
+  FileDown,
+  ListPlus,
   ListChecks,
   PencilLine,
   Search,
@@ -15,6 +17,8 @@ import {
   Wrench,
   X,
 } from "lucide-react";
+import { TodoEditorDialog } from "../todos/TodoDialogs";
+import { messageFilename, messageTitle } from "./messageActions";
 import { backend } from "../backend";
 import { sessionCwd } from "../agents";
 import { useStore } from "../store";
@@ -70,6 +74,33 @@ function PathTitle({ path, basePath }: { path: string; basePath?: string | null 
   );
 }
 
+function MessageActions({ text, assistant = false }: { text: string; assistant?: boolean }) {
+  const [creating, setCreating] = useState(false);
+  const saveMarkdown = async () => {
+    try {
+      const path = await backend.saveFile("保存消息为 Markdown", messageFilename(text), "Markdown", ["md"]);
+      if (path) await backend.writeTextFile(path, text);
+    } catch (error) {
+      useStore.getState().setError(String(error));
+    }
+  };
+  return (
+    <>
+      <CopyButton label={assistant ? "复制回复" : "复制消息"} text={text} />
+      <IconButton size="sm" label="转为待办" icon={<ListPlus size={14} />} onClick={() => setCreating(true)} />
+      <IconButton size="sm" label="保存为 Markdown" icon={<FileDown size={14} />} onClick={saveMarkdown} />
+      {creating && (
+        <TodoEditorDialog
+          item={null}
+          initialMessage={{ title: messageTitle(text), text }}
+          onClose={() => setCreating(false)}
+          onSave={backend.todoCreate}
+        />
+      )}
+    </>
+  );
+}
+
 export const ChatItemView = memo(function ChatItemView({
   item,
   sessionId,
@@ -116,7 +147,7 @@ export const ChatItemView = memo(function ChatItemView({
                   onClick={() => onRecall(item)}
                 />
               )}
-              {item.text.trim() && <CopyButton label="复制消息" text={item.text} />}
+              {item.text.trim() && <MessageActions text={item.text} />}
             </div>
           )}
         </div>
@@ -129,7 +160,11 @@ export const ChatItemView = memo(function ChatItemView({
           <Markdown className={cx("msg-assistant", item.streaming && "streaming")} basePath={projectPath} onLink={openLink}>
             {item.text}
           </Markdown>
-          {!item.streaming && item.text.trim() && <CopyButton className="msg-copy" label="复制回复" text={item.text} />}
+          {!item.streaming && item.text.trim() && (
+            <div className="msg-actions-assistant">
+              <MessageActions text={item.text} assistant />
+            </div>
+          )}
         </div>
       );
     case "thought":

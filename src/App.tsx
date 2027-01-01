@@ -269,6 +269,10 @@ export default function App() {
           <span className="brand-name">{import.meta.env.DEV ? "DedsiAiCoding Dev" : "DedsiAiCoding"}</span>
         </button>
         <div className="topbar-actions" role="group" aria-label="面板工具">
+          <div className="topbar-center">
+            <QuotaPanel />
+          </div>
+          <IconButton label="新建面板" icon={<RailIcon name="plus" />} onClick={handleAddPane} />
           <IconButton
             label="待办事项"
             active={workspace === "todos"}
@@ -280,16 +284,6 @@ export default function App() {
             active={workspace === "canvas"}
             icon={<RailIcon name="canvas" />}
             onClick={() => toggleWorkspace("canvas")}
-          />
-          <IconButton label="新建面板" icon={<RailIcon name="plus" />} onClick={handleAddPane} />
-          <div className="topbar-center">
-            <QuotaPanel />
-          </div>
-          <IconButton
-            label="Git 管理"
-            active={workspace === "git"}
-            icon={<RailIcon name="git" />}
-            onClick={() => toggleWorkspace("git")}
           />
           <IconButton
             label="常用提示词"
@@ -328,6 +322,12 @@ export default function App() {
           )}
         </div>
         <div className="topbar-bottom">
+          <IconButton
+            label="Git 管理"
+            active={workspace === "git"}
+            icon={<RailIcon name="git" />}
+            onClick={() => toggleWorkspace("git")}
+          />
           <IconButton
             label="设置"
             active={workspace === "settings"}
