@@ -179,6 +179,7 @@ export type LayoutMode = "one" | "two" | "three" | "four" | "grid";
 
 export interface Prompt {
   id: string;
+  title: string;
   text: string;
 }
 

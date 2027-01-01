@@ -309,11 +309,22 @@
 .prompt-card.is-selecting.is-selected {
   border-color: var(--theme);
 }
+.prompt-card__title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--g700);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .prompt-card p {
   margin: 0;
   min-height: 4.5em;
+  font-size: 13px;
   line-height: 1.5;
-  color: var(--g700);
+  color: var(--g500);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   display: -webkit-box;
@@ -336,6 +347,22 @@
   height: 22px;
   color: var(--theme);
 }
+.prompt-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.prompt-field:last-of-type {
+  margin-bottom: 0;
+}
+.prompt-field-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--g600);
+}
+.prompt-dialog .ui-input,
+.ui-dialog .ui-input,
 .prompt-dialog .ui-textarea,
 .ui-dialog .ui-textarea {
   width: 100%;
@@ -418,6 +445,17 @@
 .prompt-ws-sub {
   font-size: 12px;
   color: var(--g500);
+}
+.prompt-ws-notice {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  font-size: 11px;
+  color: #1b7f4b;
+  background: #edf7f1;
+  border: 1px solid #bfe3cd;
+  border-radius: 0;
 }
 .prompt-ws-actions {
   display: flex;
@@ -1840,14 +1878,14 @@ body:has(.hidden-panes) .ui-toast {
   opacity: 0.45;
 }
 
-.app-main.is-overlay > :not(.git-workspace):not(.todo-workspace):not(.canvas-workspace):not(.settings-workspace):not(.prompt-workspace) {
+.app-main.is-overlay > :not(.git-workspace):not(.todo-workspace):not(.canvas-workspace):not(.settings-workspace):not(.prompt-workspace):not(.markdown-workspace) {
   display: none;
 }
 .app-main.is-overlay-slide {
   overflow: hidden;
 }
-.app-main.is-overlay > :is(.git-workspace, .todo-workspace, .canvas-workspace, .settings-workspace, .prompt-workspace),
-.app-main.is-overlay-slide > :is(.git-workspace, .todo-workspace, .canvas-workspace, .settings-workspace, .prompt-workspace) {
+.app-main.is-overlay > :is(.git-workspace, .todo-workspace, .canvas-workspace, .settings-workspace, .prompt-workspace, .markdown-workspace),
+.app-main.is-overlay-slide > :is(.git-workspace, .todo-workspace, .canvas-workspace, .settings-workspace, .prompt-workspace, .markdown-workspace) {
   position: absolute;
   inset: 1rem;
   z-index: 3;

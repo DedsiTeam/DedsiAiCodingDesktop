@@ -5,6 +5,7 @@ import quota from "../assets/rail/quota.png";
 import settings from "../assets/rail/settings.png";
 import git from "../assets/rail/git.png";
 import prompts from "../assets/rail/prompts.png";
+import markdown from "../assets/rail/markdown.png";
 const ICONS = {
   todos,
   canvas,
@@ -13,6 +14,7 @@ const ICONS = {
   settings,
   git,
   prompts,
+  markdown,
 } as const;
 
 export type RailIconName = keyof typeof ICONS;

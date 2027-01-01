@@ -7,10 +7,10 @@ export function PromptPicker({ session, onInsert }: { session: Session; onInsert
   const prompts = useStore((s) => s.prompts);
   const items: DropdownEntry[] = prompts.length
     ? prompts.map((prompt) => {
-        const line = prompt.text.split("\n").find((part) => part.trim())?.trim() ?? prompt.text;
+        const label = prompt.title.trim() || (prompt.text.split("\n").find((part) => part.trim())?.trim() ?? prompt.text);
         return {
           key: prompt.id,
-          label: line,
+          label,
           disabled: !session.loaded,
           onSelect: () => onInsert(prompt.text),
         };

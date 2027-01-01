@@ -241,6 +241,24 @@ export const backend = {
     });
     return typeof picked === "string" ? picked : null;
   },
+  pickMarkdown: async () => {
+    const picked = await open({
+      directory: false,
+      multiple: false,
+      title: "打开 Markdown 文件",
+      filters: [{ name: "Markdown", extensions: ["md", "markdown", "mdx", "txt"] }],
+    });
+    return typeof picked === "string" ? picked : null;
+  },
+  pickJson: async (title = "选择 JSON 文件") => {
+    const picked = await open({
+      directory: false,
+      multiple: false,
+      title,
+      filters: [{ name: "JSON", extensions: ["json"] }],
+    });
+    return typeof picked === "string" ? picked : null;
+  },
   saveFile: async (title: string, defaultPath: string, filterName: string, extensions: string[]) => {
     const picked = await save({
       title,
@@ -249,6 +267,8 @@ export const backend = {
     });
     return typeof picked === "string" ? picked : null;
   },
+  readTextFile: (path: string) => invoke<string>("read_text_file", { path }),
+  writeTextFile: (path: string, content: string) => invoke<void>("write_text_file", { path, content }),
   readImageDataUrl: (path: string) => invoke<string>("read_image_data_url", { path }),
   todoList: () => invoke<TodoItemRecord[]>("todo_list"),
   todoCreate: (input: TodoCreatePayload) => invoke<TodoItemRecord>("todo_create", { input }),

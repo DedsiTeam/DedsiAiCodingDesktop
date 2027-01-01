@@ -703,6 +703,22 @@ fn read_image_data_url(path: String) -> CmdResult<String> {
 }
 
 #[tauri::command]
+fn read_text_file(path: String) -> CmdResult<String> {
+    std::fs::read_to_string(&path).map_err(|e| format!("读取文件失败: {e}"))
+}
+
+#[tauri::command]
+fn write_text_file(path: String, content: String) -> CmdResult<()> {
+    let target = Path::new(&path);
+    if let Some(parent) = target.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent).map_err(|e| format!("创建目录失败: {e}"))?;
+        }
+    }
+    std::fs::write(target, content.as_bytes()).map_err(|e| format!("写入文件失败: {e}"))
+}
+
+#[tauri::command]
 fn reveal_main(app: tauri::AppHandle) {
     tray::show_main(&app);
 }
@@ -847,7 +863,9 @@ pub fn run() {
             code_find_definitions,
             open_code_window,
             close_code_window,
-            read_image_data_url
+            read_image_data_url,
+            read_text_file,
+            write_text_file
         ])
         .build(tauri::generate_context!())
         .expect("failed to build DedsiAiCodingDesktop")

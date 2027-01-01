@@ -16,8 +16,11 @@ const CanvasWorkspace = lazy(() => import("./canvas/CanvasWorkspace").then((m) =
 const SettingsWorkspace = lazy(() => import("./SettingsPanel").then((m) => ({ default: m.SettingsWorkspace })));
 const GitWorkspace = lazy(() => import("./GitPanel").then((m) => ({ default: m.GitWorkspace })));
 const PromptWorkspace = lazy(() => import("./PromptPanel").then((m) => ({ default: m.PromptWorkspace })));
+const MarkdownWorkspace = lazy(() =>
+  import("./markdown/MarkdownWorkspace").then((m) => ({ default: m.MarkdownWorkspace })),
+);
 
-type OverlayWorkspace = "todos" | "canvas" | "settings" | "git" | "prompts";
+type OverlayWorkspace = "todos" | "canvas" | "settings" | "git" | "prompts" | "markdown";
 
 const closeError = () => useStore.getState().setError(null);
 
@@ -294,6 +297,12 @@ export default function App() {
             icon={<RailIcon name="prompts" />}
             onClick={() => toggleWorkspace("prompts")}
           />
+          <IconButton
+            label="Markdown"
+            active={workspace === "markdown"}
+            icon={<RailIcon name="markdown" />}
+            onClick={() => toggleWorkspace("markdown")}
+          />
         </div>
         <div className="topbar-status">
           {running.length > 0 && (
@@ -383,6 +392,16 @@ export default function App() {
               onClose={closeWorkspace}
               onSlideEnd={() => {
                 if (leavingWorkspace === "prompts") setLeavingWorkspace(null);
+                else setWorkspaceEntered(true);
+              }}
+            />
+          )}
+          {(workspace === "markdown" || leavingWorkspace === "markdown") && (
+            <MarkdownWorkspace
+              leaving={leavingWorkspace === "markdown"}
+              onClose={closeWorkspace}
+              onSlideEnd={() => {
+                if (leavingWorkspace === "markdown") setLeavingWorkspace(null);
                 else setWorkspaceEntered(true);
               }}
             />

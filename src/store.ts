@@ -35,8 +35,9 @@ interface State {
   prompts: Prompt[];
 
   init: () => Promise<void>;
-  addPrompt: (text: string) => void;
-  updatePrompt: (id: string, text: string) => void;
+  addPrompt: (title: string, text: string) => void;
+  updatePrompt: (id: string, title: string, text: string) => void;
+  importPrompts: (items: { title?: string; text: string }[]) => { added: number; skipped: number };
   removePrompt: (id: string) => void;
   removePrompts: (ids: string[]) => void;
   movePrompt: (id: string, to: number) => void;
@@ -113,15 +114,22 @@ const MAX_VISIBLE_PANES = 4;
 const normalizeLayout = (value: unknown): LayoutMode =>
   value === "one" || value === "two" || value === "three" || value === "four" || value === "grid" ? value : "two";
 
+function derivePromptTitle(text: string): string {
+  const firstLine = text.split(/\r?\n/).find((part) => part.trim())?.trim() ?? text.trim();
+  return firstLine.length > 24 ? `${firstLine.slice(0, 24)}…` : firstLine;
+}
+
 function normalizePrompts(value: unknown): Prompt[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((item) => {
     if (!item || typeof item !== "object") return [];
-    const record = item as { id?: unknown; text?: unknown };
+    const record = item as { id?: unknown; title?: unknown; text?: unknown };
     const text = typeof record.text === "string" ? record.text.trim() : "";
     if (!text) return [];
     const id = typeof record.id === "string" && record.id ? record.id : uid("prompt");
-    return [{ id, text }];
+    const rawTitle = typeof record.title === "string" ? record.title.trim() : "";
+    const title = rawTitle || derivePromptTitle(text);
+    return [{ id, title, text }];
   });
 }
 
@@ -494,16 +502,43 @@ export const useStore = create<State>((set, get) => {
     setError: (error) => set({ error }),
     setLayout: (layout) => set({ layout, maximized: null }),
 
-    addPrompt: (text) => {
-      const next = text.trim();
-      if (!next) return;
-      set((st) => ({ prompts: [...st.prompts, { id: uid("prompt"), text: next }] }));
+    addPrompt: (title, text) => {
+      const nextText = text.trim();
+      if (!nextText) return;
+      const nextTitle = title.trim() || derivePromptTitle(nextText);
+      set((st) => ({ prompts: [...st.prompts, { id: uid("prompt"), title: nextTitle, text: nextText }] }));
     },
 
-    updatePrompt: (id, text) => {
-      const next = text.trim();
-      if (!next) return;
-      set((st) => ({ prompts: st.prompts.map((prompt) => (prompt.id === id ? { ...prompt, text: next } : prompt)) }));
+    updatePrompt: (id, title, text) => {
+      const nextText = text.trim();
+      if (!nextText) return;
+      const nextTitle = title.trim() || derivePromptTitle(nextText);
+      set((st) => ({
+        prompts: st.prompts.map((prompt) => (prompt.id === id ? { ...prompt, title: nextTitle, text: nextText } : prompt)),
+      }));
+    },
+
+    importPrompts: (items) => {
+      const existing = get().prompts;
+      const seen = new Set(existing.map((p) => `${p.title}\u0000${p.text}`));
+      const toAdd: Prompt[] = [];
+      let skipped = 0;
+      for (const item of items) {
+        const nextText = item.text.trim();
+        if (!nextText) continue;
+        const nextTitle = (item.title ?? "").trim() || derivePromptTitle(nextText);
+        const key = `${nextTitle}\u0000${nextText}`;
+        if (seen.has(key)) {
+          skipped += 1;
+          continue;
+        }
+        seen.add(key);
+        toAdd.push({ id: uid("prompt"), title: nextTitle, text: nextText });
+      }
+      if (toAdd.length > 0) {
+        set((st) => ({ prompts: [...st.prompts, ...toAdd] }));
+      }
+      return { added: toAdd.length, skipped };
     },
 
     removePrompt: (id) => set((st) => ({ prompts: st.prompts.filter((prompt) => prompt.id !== id) })),

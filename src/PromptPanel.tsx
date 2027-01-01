@@ -1,11 +1,11 @@
-import { useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { Check, CheckSquare, MessageSquareText, Pencil, Plus, Sparkles, Trash2, Undo2, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { Check, CheckSquare, Download, MessageSquareText, Pencil, Plus, Sparkles, Trash2, Undo2, Upload, X } from "lucide-react";
 import { AGENTS } from "./agents";
 import { resolveDefaultAi } from "./aiSettings";
 import { backend } from "./backend";
 import { RailIcon } from "./components/RailIcon";
 import { useStore } from "./store";
-import { Button, ConfirmDialog, Dialog, EmptyState, IconButton, Indicator, Textarea, cx } from "./ui";
+import { Button, ConfirmDialog, Dialog, EmptyState, IconButton, Indicator, Input, Textarea, cx } from "./ui";
 
 const GAP = 12;
 
@@ -38,6 +38,7 @@ export function PromptWorkspace({
   const prompts = useStore((s) => s.prompts);
   const available = useStore((s) => s.available);
   const [editing, setEditing] = useState<string | null>(null);
+  const [titleDraft, setTitleDraft] = useState("");
   const [draft, setDraft] = useState("");
   const [prevDraft, setPrevDraft] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
@@ -46,6 +47,7 @@ export function PromptWorkspace({
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [dragging, setDragging] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const prevRectsRef = useRef<Map<string, DOMRect> | null>(null);
   const genSeqRef = useRef(0);
@@ -65,6 +67,79 @@ export function PromptWorkspace({
 
   const toggleSelectAll = () => {
     setSelected(allSelected ? [] : prompts.map((p) => p.id));
+  };
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(null), 2600);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  const handleExport = async () => {
+    if (prompts.length === 0) return;
+    try {
+      const now = new Date();
+      const pad = (n: number) => String(n).padStart(2, "0");
+      const dateStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+      const picked = await backend.saveFile("导出常用提示词", `dedsi-prompts-${dateStr}.json`, "JSON", ["json"]);
+      if (!picked) return;
+      const finalPath = picked.toLowerCase().endsWith(".json") ? picked : `${picked}.json`;
+      const payload = {
+        version: 1,
+        exportedAt: now.toISOString(),
+        prompts: prompts.map(({ title, text }) => ({ title, text })),
+      };
+      await backend.writeTextFile(finalPath, `${JSON.stringify(payload, null, 2)}\n`);
+      setNotice(`已导出 ${prompts.length} 条`);
+    } catch (error) {
+      useStore.getState().setError(`导出常用提示词失败：${String(error)}`);
+    }
+  };
+
+  const handleImport = async () => {
+    try {
+      const picked = await backend.pickJson("导入常用提示词");
+      if (!picked) return;
+      const raw = await backend.readTextFile(picked);
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        useStore.getState().setError("导入失败：文件不是有效的 JSON 格式");
+        return;
+      }
+      const list = Array.isArray(parsed)
+        ? parsed
+        : parsed && typeof parsed === "object" && Array.isArray((parsed as { prompts?: unknown }).prompts)
+          ? (parsed as { prompts: unknown[] }).prompts
+          : null;
+      if (!list) {
+        useStore.getState().setError("导入失败：未找到提示词列表（需为数组或包含 prompts 字段）");
+        return;
+      }
+      const valid = list.flatMap((item) => {
+        if (!item || typeof item !== "object") return [];
+        const rec = item as { title?: unknown; text?: unknown };
+        const text = typeof rec.text === "string" ? rec.text.trim() : "";
+        if (!text) return [];
+        const title = typeof rec.title === "string" ? rec.title.trim() : "";
+        return [{ title, text }];
+      });
+      if (valid.length === 0) {
+        useStore.getState().setError("导入失败：文件中没有有效的提示词");
+        return;
+      }
+      const { added, skipped } = useStore.getState().importPrompts(valid);
+      if (added === 0 && skipped > 0) {
+        setNotice(`跳过 ${skipped} 条重复提示词`);
+      } else if (skipped > 0) {
+        setNotice(`已导入 ${added} 条，跳过 ${skipped} 条重复`);
+      } else {
+        setNotice(`已导入 ${added} 条`);
+      }
+    } catch (error) {
+      useStore.getState().setError(`导入常用提示词失败：${String(error)}`);
+    }
   };
 
   useLayoutEffect(() => {
@@ -154,6 +229,7 @@ export function PromptWorkspace({
   const closeEditor = () => {
     genSeqRef.current += 1;
     setEditing(null);
+    setTitleDraft("");
     setDraft("");
     setPrevDraft(null);
     setGenerating(false);
@@ -163,15 +239,17 @@ export function PromptWorkspace({
   const startCreate = () => {
     genSeqRef.current += 1;
     setEditing("new");
+    setTitleDraft("");
     setDraft("");
     setPrevDraft(null);
     setGenerating(false);
     setAiError(null);
   };
 
-  const startEdit = (id: string, text: string) => {
+  const startEdit = (id: string, title: string, text: string) => {
     genSeqRef.current += 1;
     setEditing(id);
+    setTitleDraft(title);
     setDraft(text);
     setPrevDraft(null);
     setGenerating(false);
@@ -179,7 +257,7 @@ export function PromptWorkspace({
   };
 
   const generateWithAi = async () => {
-    const idea = draft.trim();
+    const idea = (draft.trim() || titleDraft.trim());
     if (!idea || !defaultAi || generating) return;
     const seq = ++genSeqRef.current;
     setGenerating(true);
@@ -206,10 +284,11 @@ export function PromptWorkspace({
 
   const save = () => {
     if (generating) return;
+    const title = titleDraft.trim();
     const text = draft.trim();
-    if (!text) return;
-    if (editing === "new") useStore.getState().addPrompt(text);
-    else if (editing) useStore.getState().updatePrompt(editing, text);
+    if (!title || !text) return;
+    if (editing === "new") useStore.getState().addPrompt(title, text);
+    else if (editing) useStore.getState().updatePrompt(editing, title, text);
     closeEditor();
   };
 
@@ -225,6 +304,12 @@ export function PromptWorkspace({
           <MessageSquareText size={18} className="prompt-ws-icon" />
           <h1 className="prompt-ws-title">常用提示词</h1>
           <span className="prompt-ws-sub">{prompts.length} 条 · 拖拽卡片可调整顺序</span>
+          {notice && (
+            <span className="prompt-ws-notice">
+              <Check size={12} />
+              {notice}
+            </span>
+          )}
         </div>
         <div className="prompt-ws-actions">
           {selecting ? (
@@ -252,6 +337,23 @@ export function PromptWorkspace({
                   多选
                 </Button>
               )}
+              <Button
+                size="sm"
+                icon={<Download size={14} />}
+                disabled={prompts.length === 0}
+                title={prompts.length === 0 ? "暂无可导出的提示词" : "导出全部常用提示词为 JSON 文件"}
+                onClick={() => void handleExport()}
+              >
+                导出
+              </Button>
+              <Button
+                size="sm"
+                icon={<Upload size={14} />}
+                title="从 JSON 文件导入常用提示词（自动跳过重复项）"
+                onClick={() => void handleImport()}
+              >
+                导入
+              </Button>
               <Button variant="primary" icon={<Plus size={14} />} onClick={startCreate}>
                 新建提示词
               </Button>
@@ -291,6 +393,9 @@ export function PromptWorkspace({
                   onPointerDown={(e) => startDrag(prompt.id, e)}
                   onClick={selecting ? () => toggleSelect(prompt.id) : undefined}
                 >
+                  <h3 className="prompt-card__title" title={prompt.title}>
+                    {prompt.title}
+                  </h3>
                   <p>{prompt.text}</p>
                   <div className="prompt-card__actions">
                     {selecting ? (
@@ -303,7 +408,7 @@ export function PromptWorkspace({
                           label="编辑提示词"
                           size="sm"
                           icon={<Pencil size={14} />}
-                          onClick={() => startEdit(prompt.id, prompt.text)}
+                          onClick={() => startEdit(prompt.id, prompt.title, prompt.text)}
                         />
                         <IconButton
                           label="删除提示词"
@@ -329,46 +434,70 @@ export function PromptWorkspace({
         footer={
           <>
             <Button onClick={closeEditor}>取消</Button>
-            <Button variant="primary" disabled={!draft.trim() || generating} onClick={save}>
+            <Button variant="primary" disabled={!titleDraft.trim() || !draft.trim() || generating} onClick={save}>
               保存
             </Button>
           </>
         }
       >
-        <div className="prompt-ai-bar">
-          <span className="prompt-ai-meta">
-            {defaultAi ? `默认 AI：${AGENTS[defaultAi].name}` : "未检测到可用 AI（请前往设置 → AI）"}
-          </span>
-          <div className="prompt-ai-actions">
-            {prevDraft !== null && !generating && (
-              <Button size="sm" variant="ghost" icon={<Undo2 size={13} />} onClick={undoGenerate}>
-                撤销生成
-              </Button>
-            )}
-            <Button
-              size="sm"
-              icon={generating ? <Indicator variant="loading" /> : <Sparkles size={13} />}
-              disabled={!defaultAi || !draft.trim() || generating}
-              title={!defaultAi ? "请先在设置 → AI 中确认可用的 AI" : !draft.trim() ? "请先输入大概意思" : "根据当前内容由 AI 一键扩写为完整提示词"}
-              onClick={() => void generateWithAi()}
-            >
-              {generating ? "生成中…" : "AI 一键生成"}
-            </Button>
-          </div>
+        <div className="prompt-field">
+          <label className="prompt-field-label" htmlFor="prompt-title-input">
+            标题
+          </label>
+          <Input
+            id="prompt-title-input"
+            value={titleDraft}
+            disabled={generating}
+            placeholder="输入标题（聊天输入框下拉菜单中展示）"
+            onChange={(event) => setTitleDraft(event.target.value)}
+          />
         </div>
-        <Textarea
-          rows={7}
-          maxHeight={320}
-          value={draft}
-          disabled={generating}
-          placeholder="输入提示词内容，或先写大概意思再点右上角「AI 一键生成」"
-          onChange={(event) => {
-            setDraft(event.target.value);
-            if (aiError) setAiError(null);
-          }}
-        />
+        <div className="prompt-field">
+          <label className="prompt-field-label" htmlFor="prompt-content-input">
+            内容
+          </label>
+          <div className="prompt-ai-bar">
+            <span className="prompt-ai-meta">
+              {defaultAi ? `默认 AI：${AGENTS[defaultAi].name}` : "未检测到可用 AI（请前往设置 → AI）"}
+            </span>
+            <div className="prompt-ai-actions">
+              {prevDraft !== null && !generating && (
+                <Button size="sm" variant="ghost" icon={<Undo2 size={13} />} onClick={undoGenerate}>
+                  撤销生成
+                </Button>
+              )}
+              <Button
+                size="sm"
+                icon={generating ? <Indicator variant="loading" /> : <Sparkles size={13} />}
+                disabled={!defaultAi || (!draft.trim() && !titleDraft.trim()) || generating}
+                title={
+                  !defaultAi
+                    ? "请先在设置 → AI 中确认可用的 AI"
+                    : !draft.trim() && !titleDraft.trim()
+                      ? "请先输入标题或大概意思"
+                      : "根据当前输入由 AI 一键扩写为完整提示词"
+                }
+                onClick={() => void generateWithAi()}
+              >
+                {generating ? "生成中…" : "AI 一键生成"}
+              </Button>
+            </div>
+          </div>
+          <Textarea
+            id="prompt-content-input"
+            rows={7}
+            maxHeight={320}
+            value={draft}
+            disabled={generating}
+            placeholder="输入实际发送的提示词内容，或先写大概意思再点右上角「AI 一键生成」"
+            onChange={(event) => {
+              setDraft(event.target.value);
+              if (aiError) setAiError(null);
+            }}
+          />
+        </div>
         {aiError && <p className="prompt-ai-error">{aiError}</p>}
-        {editingPrompt && <p className="prompt-edit-hint">保存后，输入栏里可以直接发送这段话。</p>}
+        {editingPrompt && <p className="prompt-edit-hint">保存后，下拉框会显示标题，点击后将插入完整内容。</p>}
       </Dialog>
 
       <ConfirmDialog
