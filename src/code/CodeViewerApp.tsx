@@ -4,12 +4,14 @@ import {
   ChevronDown,
   ChevronRight,
   Code2,
+  Copy,
   FileCode2,
   FileText,
   Folder,
   FolderOpen,
   FoldVertical,
   Home,
+  Link2,
   RefreshCw,
   Search,
   X,
@@ -59,6 +61,18 @@ const KIND_LABEL: Record<string, string> = {
 
 const baseName = (path: string) => path.split("/").pop() || path;
 
+const toAbsolutePath = (root: string, relPath: string) => {
+  const cleanRel = relPath.replace(/^[\\/]+/, "");
+  if (!cleanRel) return root;
+  const isWin = root.includes("\\") && !root.startsWith("/");
+  if (isWin) {
+    const cleanRoot = root.replace(/[\\/]+$/, "");
+    return `${cleanRoot}\\${cleanRel.replace(/\//g, "\\")}`;
+  }
+  const cleanRoot = root === "/" ? "" : root.replace(/\/+$/, "");
+  return `${cleanRoot}/${cleanRel}`;
+};
+
 export function CodeViewerApp({ cwd, title }: { cwd: string; title: string }) {
   const [sidebarWidth, setSidebarWidth] = useState(268);
   const [childrenMap, setChildrenMap] = useState<Record<string, CodeTreeEntry[]>>({});
@@ -83,6 +97,13 @@ export function CodeViewerApp({ cwd, title }: { cwd: string; title: string }) {
     x: number;
     y: number;
     items: CodeSymbolLocation[];
+  } | null>(null);
+
+  // Tree context menu for copying relative / absolute path
+  const [treeMenu, setTreeMenu] = useState<{
+    relPath: string;
+    x: number;
+    y: number;
   } | null>(null);
 
   // Quick-open modal (Cmd/Ctrl + P)
@@ -330,13 +351,56 @@ export function CodeViewerApp({ cwd, title }: { cwd: string; title: string }) {
         return;
       }
       if (e.key === "Escape") {
-        if (defPicker) setDefPicker(null);
+        if (treeMenu) setTreeMenu(null);
+        else if (defPicker) setDefPicker(null);
         else if (quickOpen) setQuickOpen(false);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [defPicker, goBack, goForward, quickOpen]);
+  }, [defPicker, goBack, goForward, quickOpen, treeMenu]);
+
+  // Close tree context menu on outside click / blur / scroll
+  useEffect(() => {
+    if (!treeMenu) return;
+    const onDown = (e: MouseEvent) => {
+      if (!(e.target as HTMLElement).closest(".code-context-menu")) setTreeMenu(null);
+    };
+    const onClose = () => setTreeMenu(null);
+    window.addEventListener("mousedown", onDown);
+    window.addEventListener("blur", onClose);
+    window.addEventListener("resize", onClose);
+    return () => {
+      window.removeEventListener("mousedown", onDown);
+      window.removeEventListener("blur", onClose);
+      window.removeEventListener("resize", onClose);
+    };
+  }, [treeMenu]);
+
+  const openTreeMenu = useCallback((e: ReactMouseEvent<HTMLElement>, relPath: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const menuWidth = 188;
+    const menuHeight = 84;
+    const x = Math.max(8, Math.min(e.clientX, window.innerWidth - menuWidth - 8));
+    const y = Math.max(8, Math.min(e.clientY, window.innerHeight - menuHeight - 8));
+    setTreeMenu({ relPath, x, y });
+  }, []);
+
+  const copyTreePath = useCallback(
+    async (kind: "relative" | "absolute") => {
+      if (!treeMenu) return;
+      const text = kind === "relative" ? treeMenu.relPath : toAbsolutePath(cwd, treeMenu.relPath);
+      setTreeMenu(null);
+      try {
+        await navigator.clipboard.writeText(text);
+        flashHint(kind === "relative" ? "已复制项目内路径" : "已复制绝对路径");
+      } catch (err) {
+        flashHint(`复制失败：${String(err)}`);
+      }
+    },
+    [cwd, flashHint, treeMenu],
+  );
 
   // Close definition picker on outside click
   useEffect(() => {
@@ -423,7 +487,8 @@ export function CodeViewerApp({ cwd, title }: { cwd: string; title: string }) {
             type="button"
             data-tree-path={entry.path}
             onPointerDown={(e) => dragCodePath(e, `${cwd}/${entry.path}`)}
-            className={cx("code-tree-row", isActive && "is-active")}
+            onContextMenu={(e) => openTreeMenu(e, entry.path)}
+            className={cx("code-tree-row", isActive && "is-active", treeMenu?.relPath === entry.path && "is-context")}
             style={{ paddingLeft: 10 + depth * 14 }}
             title={entry.path}
             onClick={() => {
@@ -520,9 +585,14 @@ export function CodeViewerApp({ cwd, title }: { cwd: string; title: string }) {
                     <button
                       key={rel}
                       type="button"
-                      className={cx("code-tree-row code-tree-flat", activePath === rel && "is-active")}
+                      className={cx(
+                        "code-tree-row code-tree-flat",
+                        activePath === rel && "is-active",
+                        treeMenu?.relPath === rel && "is-context",
+                      )}
                       title={rel}
                       onPointerDown={(e) => dragCodePath(e, `${cwd}/${rel}`)}
+                      onContextMenu={(e) => openTreeMenu(e, rel)}
                       onClick={() => void openFile(rel)}
                     >
                       <FileCode2
@@ -665,6 +735,34 @@ export function CodeViewerApp({ cwd, title }: { cwd: string; title: string }) {
           </footer>
         </main>
       </div>
+
+      {treeMenu && (
+        <div
+          className="code-context-menu"
+          role="menu"
+          aria-label="路径操作"
+          style={{ left: treeMenu.x, top: treeMenu.y }}
+        >
+          <button
+            type="button"
+            role="menuitem"
+            className="code-context-item"
+            onClick={() => void copyTreePath("relative")}
+          >
+            <Copy size={13} />
+            <span>复制项目内路径</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="code-context-item"
+            onClick={() => void copyTreePath("absolute")}
+          >
+            <Link2 size={13} />
+            <span>复制绝对路径</span>
+          </button>
+        </div>
+      )}
 
       {defPicker && (
         <div className="code-def-picker" style={{ left: defPicker.x, top: defPicker.y }}>

@@ -175,7 +175,7 @@ export interface Quota {
   error: string | null;
 }
 
-export type LayoutMode = "one" | "two" | "three" | "four" | "grid";
+export type LayoutMode = "auto" | "one" | "two" | "scroll" | "three" | "four" | "grid";
 
 export interface Prompt {
   id: string;

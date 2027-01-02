@@ -105,8 +105,10 @@
   padding: 0 5px;
 }
 .todo-filter-tab.is-active .todo-filter-count {
-  color: var(--theme-text);
+  color: var(--theme);
   background: var(--theme-soft);
+  outline: 1px solid var(--theme-line);
+  outline-offset: -1px;
 }
 
 .todo-body {

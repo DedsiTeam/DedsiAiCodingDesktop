@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import type { AgentEvent, AgentId, InteractionReply, McpServer, McpStatus, Project, Quota, SessionConfig, SlashCommand } from "./types";
+import type { AgentEvent, AgentId, InteractionReply, McpServer, McpStatus, Project, Quota, Session, SessionConfig, SlashCommand } from "./types";
 
 export interface SessionSummary {
   id: string;
@@ -20,6 +20,7 @@ export interface SessionEvent {
   agent: AgentId;
   sessionId: string;
   event: AgentEvent;
+  seq?: number;
 }
 
 export interface ImageInput {
@@ -153,6 +154,32 @@ export interface CodeSymbolLocation {
   preview: string;
 }
 
+export interface DockPanePayload {
+  agent: AgentId;
+  projectPath: string;
+  worktreePath: string | null;
+  sessionId: string | null;
+  sessionSnapshot?: Session | null;
+}
+
+export interface DockPaneEvent {
+  agent: AgentId;
+  projectPath: string;
+  worktreePath: string | null;
+  sessionId: string | null;
+  transferId: string | null;
+}
+
+export interface SessionHandoffPayload {
+  snapshot: Session;
+  buffered: SessionEvent[];
+  lastSeq: number;
+}
+
+export interface OpenPaneWindowPayload extends DockPanePayload {
+  title: string;
+}
+
 export const backend = {
   cliVersion: (agent: AgentId) => invoke<string | null>("cli_version", { agent }),
   cliUpdateAvailable: (agent: AgentId, current: string) =>
@@ -187,6 +214,7 @@ export const backend = {
   bootstrap: () =>
     invoke<{ workspace: unknown; projects: Project[]; available: AgentId[] }>("bootstrap"),
   saveWorkspace: (workspace: unknown) => invoke<void>("save_workspace", { workspace }),
+  createProject: (parentDir: string, name: string) => invoke<Project>("create_project", { parentDir, name }),
   addProject: (path: string) => invoke<Project>("add_project", { path }),
   removeProject: (path: string) => invoke<void>("remove_project", { path }),
   previewImage: (cwd: string, path: string) => invoke<string | null>("preview_image", { cwd, path }),
@@ -228,8 +256,10 @@ export const backend = {
   openPath: (path: string) => invoke<void>("open_path", { path }),
   reveal: () => invoke<void>("reveal_main"),
   onEvent: (handler: (e: SessionEvent) => void) => listen<SessionEvent>("agent-event", (e) => handler(e.payload)),
-  pickFolder: async () => {
-    const picked = await open({ directory: true, multiple: false, title: "选择项目目录" });
+  onDockPane: (handler: (payload: DockPaneEvent) => void) =>
+    listen<DockPaneEvent>("dock-pane", (e) => handler(e.payload)),
+  pickFolder: async (title = "选择项目目录") => {
+    const picked = await open({ directory: true, multiple: false, title });
     return typeof picked === "string" ? picked : null;
   },
   pickImage: async () => {
@@ -294,6 +324,9 @@ export const backend = {
   codeFindDefinitions: (root: string, currentFile: string, symbol: string) =>
     invoke<CodeSymbolLocation[]>("code_find_definitions", { root, currentFile, symbol }),
   openCodeWindow: (cwd: string, title: string) => invoke<void>("open_code_window", { cwd, title }),
+  openPaneWindow: (payload: OpenPaneWindowPayload) => invoke<void>("open_pane_window", { ...payload }),
+  dockPaneToMain: (payload: DockPanePayload) => invoke<void>("dock_pane_to_main", { payload }),
+  takeSessionHandoff: (transferId: string) => invoke<SessionHandoffPayload | null>("take_session_handoff", { transferId }),
   closeCodeWindow: () => invoke<void>("close_code_window"),
 };
 

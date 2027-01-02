@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { Check, Code2, Download, FolderOpen, GitBranch, Maximize2, Minimize2, PanelBottomClose, PanelLeftClose, PanelLeftOpen, SquareTerminal, X } from "lucide-react";
+import { Check, Code2, Download, ExternalLink, FolderOpen, GitBranch, Maximize2, Minimize2, PanelBottomClose, PanelLeftClose, PanelLeftOpen, SquareArrowDownLeft, SquareTerminal, X } from "lucide-react";
 import { Chat } from "../chat/Chat";
 import { sessionToMarkdown, suggestedMarkdownFilename } from "../chat/exportMarkdown";
 import { STATUS_LABEL, StatusDot } from "../components/Agent";
@@ -11,25 +11,29 @@ import { Badge, ConfirmDialog, IconButton, Indicator, Surface, cx } from "../ui"
 import { PaneSetup } from "./PaneSetup";
 import { SessionList } from "./SessionList";
 
-import { TerminalPane, toggleTerminal, useDocks } from "../terminal/state";
+import { closeTerminals, TerminalPane, toggleTerminal, useDocks } from "../terminal/state";
 
 const TerminalDock = lazy(() => import("../terminal/TerminalDock"));
 
 export function PaneView({
   pane,
-  dragging,
+  dragging = false,
   onDragStart,
+  standalone = false,
 }: {
   pane: Pane;
-  dragging: boolean;
-  onDragStart: (e: ReactPointerEvent<HTMLElement>) => void;
+  dragging?: boolean;
+  onDragStart?: (e: ReactPointerEvent<HTMLElement>) => void;
+  standalone?: boolean;
 }) {
   const session = useStore((s) => (pane.sessionId ? s.sessions[pane.sessionId] : undefined));
   const maximized = useStore((s) => s.maximized === pane.id);
-  const { closePane, hidePane, updatePane, toggleMaximize, setError } = useStore.getState();
+  const { closePane, hidePane, updatePane, toggleMaximize, setError, exportSessionSnapshot } = useStore.getState();
   const dock = useDocks((state) => state[pane.id]);
   const liveCount = dock?.tabs.filter((t) => t.status !== "exited").length ?? 0;
   const [closing, setClosing] = useState(false);
+  const [poppingOut, setPoppingOut] = useState(false);
+  const [dockingBack, setDockingBack] = useState(false);
   const [exported, setExported] = useState(false);
   const exportTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -58,24 +62,91 @@ export function PaneView({
   const cwd = paneCwd(pane);
   const treeName = pane.worktreePath && projectName(cwd);
   const prefix = pane.projectPath && projectName(pane.projectPath) + "--";
+  const branchLabel = treeName ? (prefix && treeName.startsWith(prefix) ? treeName.slice(prefix.length) : treeName) : null;
   const bound = pane.agent && pane.projectPath;
   const showSetup = !bound;
+
+  const ensureReadyForTransfer = () => {
+    if (session?.status === "running" && !session.remoteId) {
+      setError("正在建立会话连接，请稍候片刻再切换窗口");
+      return false;
+    }
+    return true;
+  };
+
+  const popOutToWindow = async () => {
+    if (!pane.agent || !pane.projectPath || !ensureReadyForTransfer()) return;
+    const snapshot = exportSessionSnapshot(pane.sessionId);
+    const baseTitle = `${projectName(pane.projectPath)}${branchLabel ? ` (${branchLabel})` : ""} · ${AGENTS[pane.agent].name}`;
+    try {
+      await backend.openPaneWindow({
+        agent: pane.agent,
+        projectPath: pane.projectPath,
+        worktreePath: pane.worktreePath ?? null,
+        sessionId: snapshot?.remoteId ?? session?.remoteId ?? null,
+        sessionSnapshot: snapshot,
+        title: baseTitle,
+      });
+      closePane(pane.id);
+    } catch (e) {
+      setError(`打开独立窗口失败：${String(e)}`);
+    }
+  };
+
+  const handlePopOutClick = () => {
+    if (!ensureReadyForTransfer()) return;
+    if (liveCount > 0) {
+      setPoppingOut(true);
+      return;
+    }
+    void popOutToWindow();
+  };
+
+  const dockBackToMain = async () => {
+    if (!pane.agent || !pane.projectPath || !ensureReadyForTransfer()) return;
+    const snapshot = exportSessionSnapshot(pane.sessionId);
+    try {
+      closeTerminals(pane.id);
+      await backend.dockPaneToMain({
+        agent: pane.agent,
+        projectPath: pane.projectPath,
+        worktreePath: pane.worktreePath ?? null,
+        sessionId: snapshot?.remoteId ?? session?.remoteId ?? null,
+        sessionSnapshot: snapshot,
+      });
+    } catch (e) {
+      setError(`还原回主窗口失败：${String(e)}`);
+    }
+  };
+
+  const handleDockBackClick = () => {
+    if (!ensureReadyForTransfer()) return;
+    if (liveCount > 0) {
+      setDockingBack(true);
+      return;
+    }
+    void dockBackToMain();
+  };
 
   return (
     <Surface
       variant="glass"
       role="region"
-      className={cx("pane", dragging && "dragging")}
+      className={cx("pane", dragging && "dragging", standalone && "pane--standalone")}
       aria-label={bound ? `${AGENTS[pane.agent!].name} · ${projectName(pane.projectPath!)}` : "新面板"}
       data-pane={pane.id}
       data-session={pane.sessionId ?? undefined}
     >
       <header
         className="pane-header"
-        onPointerDown={onDragStart}
-        onDoubleClick={(e) => {
-          if (!(e.target as HTMLElement).closest("button")) toggleMaximize(pane.id);
-        }}
+        onPointerDown={standalone ? undefined : onDragStart}
+        onDoubleClick={
+          standalone
+            ? undefined
+            : (e) => {
+                if (!(e.target as HTMLElement).closest("button")) toggleMaximize(pane.id);
+              }
+        }
       >
         {bound ? (
           <>
@@ -113,6 +184,22 @@ export function PaneView({
         )}
 
         <div className="pane-actions">
+          {bound && !standalone && (
+            <IconButton
+              label="在独立窗口打开"
+              title="在独立窗口打开此面板"
+              icon={<ExternalLink size={14} />}
+              onClick={handlePopOutClick}
+            />
+          )}
+          {bound && standalone && (
+            <IconButton
+              label="还原回主窗口"
+              title="还原回主窗口"
+              icon={<SquareArrowDownLeft size={14} />}
+              onClick={handleDockBackClick}
+            />
+          )}
           {bound && (
             <IconButton
               label="查看代码（新窗口）"
@@ -147,20 +234,48 @@ export function PaneView({
               onClick={() => void backend.openPath(cwd).catch((e) => setError(String(e)))}
             />
           )}
-          {bound && <IconButton label="隐藏面板" icon={<PanelBottomClose size={14} />} onClick={() => hidePane(pane.id)} />}
-          <IconButton
-            label={maximized ? "退出全屏" : "全屏"}
-            title={maximized ? "退出全屏 (Esc)" : "全屏"}
-            icon={maximized ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
-            onClick={() => toggleMaximize(pane.id)}
-          />
-          <IconButton label="关闭面板" icon={<X size={15} />} onClick={() => liveCount ? setClosing(true) : closePane(pane.id)} />
+          {bound && !standalone && <IconButton label="隐藏面板" icon={<PanelBottomClose size={14} />} onClick={() => hidePane(pane.id)} />}
+          {!standalone && (
+            <IconButton
+              label={maximized ? "退出全屏" : "全屏"}
+              title={maximized ? "退出全屏 (Esc)" : "全屏"}
+              icon={maximized ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+              onClick={() => toggleMaximize(pane.id)}
+            />
+          )}
+          {!standalone && (
+            <IconButton label="关闭面板" icon={<X size={15} />} onClick={() => (liveCount ? setClosing(true) : closePane(pane.id))} />
+          )}
         </div>
       </header>
 
       <ConfirmDialog open={closing} title="关闭面板" confirmLabel="结束终端并关闭"
         onCancel={() => setClosing(false)} onConfirm={() => closePane(pane.id)}>
         此面板有 {liveCount} 个终端正在运行。关闭会结束其中的进程，隐藏面板可以保留它们。
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={poppingOut}
+        title="在独立窗口打开"
+        confirmLabel="结束终端并弹出"
+        onCancel={() => setPoppingOut(false)}
+        onConfirm={() => {
+          setPoppingOut(false);
+          void popOutToWindow();
+        }}
+      >
+        此面板有 {liveCount} 个终端正在运行。弹出独立窗口会结束当前面板中的终端进程，并在新窗口中继续打开此面板。
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={dockingBack}
+        title="还原回主窗口"
+        confirmLabel="结束终端并还原"
+        onCancel={() => setDockingBack(false)}
+        onConfirm={() => {
+          setDockingBack(false);
+          void dockBackToMain();
+        }}
+      >
+        此面板有 {liveCount} 个终端正在运行。还原回主窗口会结束当前窗口中的终端进程，并在主窗口中继续当前会话。
       </ConfirmDialog>
       {showSetup ? (
         <PaneSetup pane={pane} onDone={() => {}} />

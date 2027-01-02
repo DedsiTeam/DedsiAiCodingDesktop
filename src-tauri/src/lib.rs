@@ -17,11 +17,13 @@ mod worktree;
 
 use agents::acp::AcpAdapter;
 use agents::*;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 use storage::{Project, Storage};
 use tauri::{Emitter, Manager, RunEvent, State};
 
@@ -55,11 +57,99 @@ impl AiJobs {
     }
 }
 
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct EmittedSessionEvent {
+    #[serde(flatten)]
+    inner: SessionEvent,
+    seq: u64,
+}
+
+struct PendingHandoff {
+    agent: String,
+    remote_id: String,
+    snapshot: Value,
+    buffered: Vec<EmittedSessionEvent>,
+    created_at: Instant,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SessionHandoffPayload {
+    snapshot: Value,
+    buffered: Vec<EmittedSessionEvent>,
+    last_seq: u64,
+}
+
+struct HandoffStore {
+    seq: AtomicU64,
+    next_id: AtomicU64,
+    pending: std::sync::Mutex<HashMap<String, PendingHandoff>>,
+}
+
+impl HandoffStore {
+    fn new() -> Self {
+        Self {
+            seq: AtomicU64::new(0),
+            next_id: AtomicU64::new(1),
+            pending: std::sync::Mutex::new(HashMap::new()),
+        }
+    }
+
+    fn stamp(&self, event: SessionEvent) -> EmittedSessionEvent {
+        let seq = self.seq.fetch_add(1, Ordering::SeqCst) + 1;
+        EmittedSessionEvent { inner: event, seq }
+    }
+
+    fn stage(&self, agent: String, remote_id: String, snapshot: Value) -> String {
+        let id = format!("hf-{}", self.next_id.fetch_add(1, Ordering::SeqCst));
+        let mut guard = self.pending.lock().unwrap();
+        let now = Instant::now();
+        guard.retain(|_, item| now.duration_since(item.created_at) < Duration::from_secs(60));
+        guard.insert(
+            id.clone(),
+            PendingHandoff {
+                agent,
+                remote_id,
+                snapshot,
+                buffered: Vec::new(),
+                created_at: now,
+            },
+        );
+        id
+    }
+
+    fn record(&self, event: &EmittedSessionEvent) {
+        let mut guard = self.pending.lock().unwrap();
+        for item in guard.values_mut() {
+            if item.agent == event.inner.agent && item.remote_id == event.inner.session_id {
+                item.buffered.push(event.clone());
+            }
+        }
+    }
+
+    fn take(&self, transfer_id: &str) -> Option<SessionHandoffPayload> {
+        let mut guard = self.pending.lock().unwrap();
+        let item = guard.remove(transfer_id)?;
+        let last_seq = item
+            .buffered
+            .last()
+            .map(|e| e.seq)
+            .unwrap_or_else(|| self.seq.load(Ordering::SeqCst));
+        Some(SessionHandoffPayload {
+            snapshot: item.snapshot,
+            buffered: item.buffered,
+            last_seq,
+        })
+    }
+}
+
 struct AppState {
     storage: Storage,
     agents: HashMap<String, Arc<dyn AgentAdapter>>,
     mcp: Arc<mcp::McpCatalog>,
     ai_jobs: Arc<AiJobs>,
+    handoffs: Arc<HandoffStore>,
     ai_scratch: std::path::PathBuf,
 }
 
@@ -193,8 +283,7 @@ fn native_separators(path: &str) -> String {
     if cfg!(windows) { path.replace('/', "\\") } else { path.to_owned() }
 }
 
-#[tauri::command]
-fn add_project(state: State<AppState>, path: String) -> CmdResult<Project> {
+fn clean_dir_path(path: &str) -> String {
     let trimmed = path.trim().trim_matches('"');
     let mut clean = native_separators(trimmed);
     // 保留根目录：Windows 的 C:\ 和 Unix 的 /。
@@ -202,6 +291,54 @@ fn add_project(state: State<AppState>, path: String) -> CmdResult<Project> {
     while clean.len() > root_len && clean.ends_with(std::path::MAIN_SEPARATOR) {
         clean.pop();
     }
+    clean
+}
+
+fn validate_project_name(raw: &str) -> CmdResult<&str> {
+    let name = raw.trim();
+    if name.is_empty() {
+        return Err("请输入项目名称".to_owned());
+    }
+    if name == "." || name == ".." {
+        return Err("项目名称不能为 . 或 ..".to_owned());
+    }
+    if name.ends_with('.') {
+        return Err("项目名称不能以 . 结尾".to_owned());
+    }
+    const FORBIDDEN: &[char] = &['/', '\\', ':', '*', '?', '"', '<', '>', '|'];
+    if name.chars().any(|c| c.is_control() || FORBIDDEN.contains(&c)) {
+        return Err("项目名称不能包含路径分隔符或非法字符".to_owned());
+    }
+    Ok(name)
+}
+
+fn create_project_dir(parent_dir: &str, name: &str) -> CmdResult<(String, String)> {
+    let project_name = validate_project_name(name)?;
+    let clean_parent = clean_dir_path(parent_dir);
+    let parent = Path::new(&clean_parent);
+    if clean_parent.is_empty() || !parent.is_absolute() || !parent.is_dir() {
+        return Err(format!("存放目录不存在：{clean_parent}"));
+    }
+    let target = parent.join(project_name);
+    if target.exists() {
+        return Err(format!("目标目录已存在：{}", target.display()));
+    }
+    std::fs::create_dir(&target).map_err(|e| format!("创建项目目录失败：{e}"))?;
+    let clean_target = clean_dir_path(&target.to_string_lossy());
+    Ok((clean_target, project_name.to_owned()))
+}
+
+#[tauri::command]
+fn create_project(state: State<AppState>, parent_dir: String, name: String) -> CmdResult<Project> {
+    let (clean_target, project_name) = create_project_dir(&parent_dir, &name)?;
+    let project = Project { path: clean_target, name: project_name };
+    state.storage.touch_project(&project).map_err(err)?;
+    Ok(project)
+}
+
+#[tauri::command]
+fn add_project(state: State<AppState>, path: String) -> CmdResult<Project> {
+    let clean = clean_dir_path(&path);
     let p = Path::new(&clean);
     if !p.is_absolute() || !p.is_dir() {
         return Err(format!("目录不存在：{clean}"));
@@ -663,6 +800,49 @@ fn url_encode_param(value: &str) -> String {
     out
 }
 
+fn fnv1a_64(input: &str) -> u64 {
+    let mut hash: u64 = 0xcbf29ce484222325;
+    for byte in input.as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    hash
+}
+
+fn pane_window_label(agent: &str, project_path: &str, worktree_path: Option<&str>) -> String {
+    let norm = |value: &str| value.replace('\\', "/").trim_end_matches('/').to_lowercase();
+    let key = format!(
+        "{}|{}|{}",
+        agent.trim().to_lowercase(),
+        norm(project_path),
+        worktree_path.map(norm).unwrap_or_default()
+    );
+    format!("pane-{:016x}", fnv1a_64(&key))
+}
+
+fn build_sub_window(
+    app: &tauri::AppHandle,
+    label: &str,
+    query: String,
+    title: &str,
+    width: f64,
+    height: f64,
+    min_width: f64,
+    min_height: f64,
+) -> CmdResult<()> {
+    let window = tauri::WebviewWindowBuilder::new(app, label, tauri::WebviewUrl::App(query.into()))
+        .title(title)
+        .inner_size(width, height)
+        .min_inner_size(min_width, min_height)
+        .center()
+        .background_color(tauri::window::Color(0xf5, 0xf5, 0xf5, 0xff))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let _ = window.show();
+    let _ = window.set_focus();
+    Ok(())
+}
+
 #[tauri::command]
 fn open_code_window(app: tauri::AppHandle, cwd: String, title: String) -> CmdResult<()> {
     if let Some(existing) = app.get_webview_window("code-viewer") {
@@ -678,17 +858,115 @@ fn open_code_window(app: tauri::AppHandle, cwd: String, title: String) -> CmdRes
     } else {
         format!("{} — 代码查看器", title.trim())
     };
-    let window = tauri::WebviewWindowBuilder::new(&app, "code-viewer", tauri::WebviewUrl::App(query.into()))
-        .title(&win_title)
-        .inner_size(1440.0, 900.0)
-        .min_inner_size(960.0, 640.0)
-        .center()
-        .background_color(tauri::window::Color(0xf5, 0xf5, 0xf5, 0xff))
-        .build()
-        .map_err(|e| e.to_string())?;
-    let _ = window.show();
-    let _ = window.set_focus();
+    build_sub_window(&app, "code-viewer", query, &win_title, 1440.0, 900.0, 960.0, 640.0)
+}
+
+#[tauri::command]
+fn open_pane_window(
+    app: tauri::AppHandle,
+    state: State<AppState>,
+    agent: String,
+    project_path: String,
+    worktree_path: Option<String>,
+    session_id: Option<String>,
+    session_snapshot: Option<Value>,
+    title: String,
+) -> CmdResult<()> {
+    let clean_worktree = worktree_path.filter(|value| !value.trim().is_empty());
+    let clean_session = session_id.filter(|value| !value.trim().is_empty());
+    let label = pane_window_label(&agent, &project_path, clean_worktree.as_deref());
+    if let Some(existing) = app.get_webview_window(&label) {
+        let _ = existing.unminimize();
+        let _ = existing.show();
+        let _ = existing.set_focus();
+        return Ok(());
+    }
+    let transfer_id = match (clean_session.as_ref(), session_snapshot) {
+        (Some(remote_id), Some(snapshot)) => Some(state.handoffs.stage(agent.clone(), remote_id.clone(), snapshot)),
+        _ => None,
+    };
+    let mut query = format!(
+        "index.html?mode=pane&agent={}&project={}",
+        url_encode_param(&agent),
+        url_encode_param(&project_path)
+    );
+    if let Some(worktree) = clean_worktree {
+        query.push_str("&worktree=");
+        query.push_str(&url_encode_param(&worktree));
+    }
+    if let Some(session) = clean_session {
+        query.push_str("&session=");
+        query.push_str(&url_encode_param(&session));
+    }
+    if let Some(transfer) = transfer_id {
+        query.push_str("&transfer=");
+        query.push_str(&url_encode_param(&transfer));
+    }
+    let win_title = if title.trim().is_empty() {
+        "DedsiAiCodingDesktop".to_owned()
+    } else {
+        title.trim().to_owned()
+    };
+    build_sub_window(&app, &label, query, &win_title, 1180.0, 820.0, 640.0, 520.0)
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DockPanePayload {
+    agent: String,
+    project_path: String,
+    worktree_path: Option<String>,
+    session_id: Option<String>,
+    #[serde(default)]
+    session_snapshot: Option<Value>,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DockPaneEvent {
+    agent: String,
+    project_path: String,
+    worktree_path: Option<String>,
+    session_id: Option<String>,
+    transfer_id: Option<String>,
+}
+
+#[tauri::command]
+fn dock_pane_to_main(
+    app: tauri::AppHandle,
+    state: State<AppState>,
+    window: tauri::WebviewWindow,
+    payload: DockPanePayload,
+) -> CmdResult<()> {
+    let clean_session = payload.session_id.filter(|value| !value.trim().is_empty());
+    let transfer_id = match (clean_session.as_ref(), payload.session_snapshot) {
+        (Some(remote_id), Some(snapshot)) => {
+            Some(state.handoffs.stage(payload.agent.clone(), remote_id.clone(), snapshot))
+        }
+        _ => None,
+    };
+    tray::show_main(&app);
+    app.emit_to(
+        "main",
+        "dock-pane",
+        DockPaneEvent {
+            agent: payload.agent,
+            project_path: payload.project_path,
+            worktree_path: payload.worktree_path,
+            session_id: clean_session,
+            transfer_id,
+        },
+    )
+    .map_err(|e| e.to_string())?;
+    if window.label() != "main" {
+        let _ = window.destroy();
+    }
     Ok(())
+}
+
+#[tauri::command]
+fn take_session_handoff(state: State<AppState>, transfer_id: String) -> CmdResult<Option<SessionHandoffPayload>> {
+    Ok(state.handoffs.take(&transfer_id))
 }
 
 #[tauri::command]
@@ -749,11 +1027,15 @@ pub fn run() {
             let handle = app.handle().clone();
             let ai_jobs = Arc::new(AiJobs::new());
             let ai_jobs_sink = ai_jobs.clone();
+            let handoffs = Arc::new(HandoffStore::new());
+            let handoffs_sink = handoffs.clone();
             let sink: EventSink = Arc::new(move |event| {
                 if ai_jobs_sink.intercept(&event) {
                     return;
                 }
-                let _ = handle.emit("agent-event", event);
+                let stamped = handoffs_sink.stamp(event);
+                handoffs_sink.record(&stamped);
+                let _ = handle.emit("agent-event", stamped);
             });
             let mut agents: HashMap<String, Arc<dyn AgentAdapter>> = HashMap::new();
             if agents::grok::find_executable().is_some() {
@@ -777,7 +1059,7 @@ pub fn run() {
                 agents.insert("codex".into(), Arc::new(agents::codex::CodexAdapter::new(sink, mcp.clone())));
             }
             let ai_scratch = dir.join("ai-scratch");
-            app.manage(AppState { storage, agents, mcp, ai_jobs, ai_scratch });
+            app.manage(AppState { storage, agents, mcp, ai_jobs, handoffs, ai_scratch });
             // 开发版窗口标题带 Dev，避免和安装版看混。
             if let (Some(window), Some(name)) = (app.get_webview_window("main"), app.config().product_name.clone()) {
                 let _ = window.set_title(&name);
@@ -815,6 +1097,7 @@ pub fn run() {
             git_fetch,
             git_history,
             git_commit_diff,
+            create_project,
             add_project,
             remove_project,
             list_project_files,
@@ -862,6 +1145,9 @@ pub fn run() {
             code_read_file,
             code_find_definitions,
             open_code_window,
+            open_pane_window,
+            dock_pane_to_main,
+            take_session_handoff,
             close_code_window,
             read_image_data_url,
             read_text_file,
@@ -903,4 +1189,68 @@ pub fn run() {
                 _ => {}
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn creates_chinese_and_english_project_dirs() {
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let base = std::env::temp_dir().join(format!("dedsi-create-project-{}-{stamp}", std::process::id()));
+        std::fs::create_dir_all(&base).unwrap();
+        let parent = base.to_string_lossy().to_string();
+
+        let (cn_path, cn_name) = create_project_dir(&parent, "  我的新项目 ").unwrap();
+        assert_eq!(cn_name, "我的新项目");
+        assert!(Path::new(&cn_path).is_dir());
+
+        let (en_path, en_name) = create_project_dir(&parent, "my-app_01").unwrap();
+        assert_eq!(en_name, "my-app_01");
+        assert!(Path::new(&en_path).is_dir());
+
+        assert!(create_project_dir(&parent, "我的新项目").is_err());
+        assert!(create_project_dir(&parent, "").is_err());
+        assert!(create_project_dir(&parent, "a/b").is_err());
+        assert!(create_project_dir(&parent, "..").is_err());
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn handoff_buffers_events_and_tracks_sequence() {
+        let store = HandoffStore::new();
+        let before = store.stamp(SessionEvent {
+            agent: "codex".into(),
+            session_id: "s1".into(),
+            event: AgentEvent::Text { text: "before".into() },
+        });
+        store.record(&before);
+
+        let transfer_id = store.stage("codex".into(), "s1".into(), serde_json::json!({ "id": "codex:s1" }));
+
+        let matching = store.stamp(SessionEvent {
+            agent: "codex".into(),
+            session_id: "s1".into(),
+            event: AgentEvent::Text { text: "during".into() },
+        });
+        store.record(&matching);
+
+        let other = store.stamp(SessionEvent {
+            agent: "codex".into(),
+            session_id: "s2".into(),
+            event: AgentEvent::Text { text: "other".into() },
+        });
+        store.record(&other);
+
+        let taken = store.take(&transfer_id).expect("handoff should exist");
+        assert_eq!(taken.buffered.len(), 1);
+        assert_eq!(taken.buffered[0].seq, matching.seq);
+        assert_eq!(taken.last_seq, matching.seq);
+        assert!(store.take(&transfer_id).is_none());
+    }
 }

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Folder, FolderOpen, Trash2 } from "lucide-react";
+import { Folder, FolderOpen, FolderPlus, Trash2 } from "lucide-react";
 import { useWorktree } from "./useWorktree";
 import { AGENT_LIST, AGENTS } from "../agents";
 import { resolveDefaultAi } from "../aiSettings";
@@ -7,22 +7,53 @@ import { backend } from "../backend";
 import { AgentMark } from "../components/Agent";
 import { useStore } from "../store";
 import type { AgentId, Pane, Project } from "../types";
-import { Button, ChoiceCard, ConfirmDialog, IconButton, Indicator, ListItem, SectionLabel } from "../ui";
+import { Button, ChoiceCard, ConfirmDialog, Dialog, IconButton, Indicator, Input, ListItem, SectionLabel } from "../ui";
 
 const normPath = (p: string) => p.replace(/[\\/]+/g, "/").replace(/\/$/, "").toLowerCase();
+const LAST_PARENT_DIR_KEY = "dedsi:new-project-parent";
+
+function readLastParentDir(): string {
+  try {
+    return localStorage.getItem(LAST_PARENT_DIR_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+
+function saveLastParentDir(dir: string) {
+  try {
+    if (dir) localStorage.setItem(LAST_PARENT_DIR_KEY, dir);
+  } catch {
+    // 忽略本地存储写入失败
+  }
+}
+
+function joinPreviewPath(parentDir: string, name: string): string {
+  const parent = parentDir.trim();
+  const child = name.trim();
+  if (!parent || !child) return "";
+  const sep = parent.includes("\\") ? "\\" : "/";
+  const trimmedParent = parent.length > 1 ? parent.replace(/[\\/]+$/, "") : parent;
+  return trimmedParent === "/" || trimmedParent.endsWith("\\") ? `${trimmedParent}${child}` : `${trimmedParent}${sep}${child}`;
+}
 
 export function PaneSetup({ pane, onDone, onCancel }: { pane: Pane; onDone: () => void; onCancel?: () => void }) {
   const panes = useStore((s) => s.panes);
   const projects = useStore((s) => s.projects);
   const sessions = useStore((s) => s.sessions);
   const available = useStore((s) => s.available);
-  const { bindPane, addProject, removeProject } = useStore.getState();
+  const { bindPane, createProject, addProject, removeProject } = useStore.getState();
 
   const [agent, setAgent] = useState<AgentId>(pane.agent ?? resolveDefaultAi(available) ?? "grok");
   const [path, setPath] = useState<string | null>(pane.projectPath);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<Project | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [newProjectName, setNewProjectName] = useState("");
+  const [newProjectParent, setNewProjectParent] = useState(() => readLastParentDir());
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
 
   const otherPanes = useMemo(
     () => panes.filter((p) => p.id !== pane.id && p.agent && p.projectPath),
@@ -101,6 +132,63 @@ export function PaneSetup({ pane, onDone, onCancel }: { pane: Pane; onDone: () =
     if (picked) await add(picked);
   };
 
+  const openCreateDialog = () => {
+    setCreateError(null);
+    setNewProjectName("");
+    if (!newProjectParent) {
+      setNewProjectParent(readLastParentDir());
+    }
+    setCreateOpen(true);
+  };
+
+  const pickParentDir = async () => {
+    if (creating) return;
+    const picked = await backend.pickFolder("选择存放目录");
+    if (picked) {
+      setNewProjectParent(picked);
+      saveLastParentDir(picked);
+      setCreateError(null);
+    }
+  };
+
+  const submitCreate = async () => {
+    if (creating || busy || !ready) return;
+    const trimmedName = newProjectName.trim();
+    const trimmedParent = newProjectParent.trim();
+    if (!trimmedName) {
+      setCreateError("请输入项目名称");
+      return;
+    }
+    if (!trimmedParent) {
+      setCreateError("请选择存放目录");
+      return;
+    }
+    setCreating(true);
+    setCreateError(null);
+    let created: Project | null = null;
+    try {
+      created = await createProject(trimmedParent, trimmedName);
+      saveLastParentDir(trimmedParent);
+      await bindPane(pane.id, agent, created.path, null);
+      setCreateOpen(false);
+      setNewProjectName("");
+      onDone();
+    } catch (e) {
+      if (created) {
+        selectProject(created.path);
+        setCreateOpen(false);
+        setNewProjectName("");
+        setError(String(e));
+      } else {
+        setCreateError(String(e));
+      }
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const createPreview = joinPreviewPath(newProjectParent, newProjectName);
+
   const open = (target: string) =>
     run(async () => {
       if (duplicatePair || projectMaxed) return;
@@ -136,9 +224,14 @@ export function PaneSetup({ pane, onDone, onCancel }: { pane: Pane; onDone: () =
 
         <div className="setup-row">
           <SectionLabel>项目</SectionLabel>
-          <Button variant="ghost" size="sm" icon={<FolderOpen size={13} />} disabled={busy} onClick={browse}>
-            选择目录
-          </Button>
+          <div className="setup-row-actions">
+            <Button variant="ghost" size="sm" icon={<FolderPlus size={13} />} disabled={busy} onClick={openCreateDialog}>
+              新建项目
+            </Button>
+            <Button variant="ghost" size="sm" icon={<FolderOpen size={13} />} disabled={busy} onClick={browse}>
+              选择目录
+            </Button>
+          </div>
         </div>
         <div className="project-list">
           {projects.map((p) => {
@@ -184,6 +277,82 @@ export function PaneSetup({ pane, onDone, onCancel }: { pane: Pane; onDone: () =
             );
           })}
         </div>
+        <Dialog
+          open={createOpen}
+          title="新建项目"
+          width={460}
+          onClose={() => !creating && setCreateOpen(false)}
+          footer={
+            <>
+              <Button variant="ghost" disabled={creating} onClick={() => setCreateOpen(false)}>
+                取消
+              </Button>
+              <Button
+                variant="primary"
+                icon={creating ? <Indicator variant="loading" /> : undefined}
+                disabled={creating || !ready || !newProjectName.trim() || !newProjectParent.trim()}
+                onClick={() => void submitCreate()}
+              >
+                创建并打开
+              </Button>
+            </>
+          }
+        >
+          <div className="create-project-form">
+            <div className="create-project-field">
+              <SectionLabel>项目名称</SectionLabel>
+              <Input
+                placeholder="输入项目名称（支持中英文）"
+                aria-label="项目名称"
+                value={newProjectName}
+                disabled={creating}
+                onChange={(e) => {
+                  setNewProjectName(e.target.value);
+                  setCreateError(null);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    void submitCreate();
+                  }
+                }}
+              />
+            </div>
+
+            <div className="create-project-field">
+              <SectionLabel>存放目录</SectionLabel>
+              <div className="create-project-dir-row">
+                <Input
+                  placeholder="请选择存放目录"
+                  aria-label="存放目录"
+                  value={newProjectParent}
+                  disabled={creating}
+                  onChange={(e) => {
+                    setNewProjectParent(e.target.value);
+                    setCreateError(null);
+                  }}
+                />
+                <Button variant="default" icon={<FolderOpen size={13} />} disabled={creating} onClick={() => void pickParentDir()}>
+                  选择目录
+                </Button>
+              </div>
+            </div>
+
+            {createPreview && (
+              <div className="create-project-preview" title={createPreview}>
+                将创建目录：{createPreview}
+              </div>
+            )}
+
+            {!ready && (
+              <p className="create-project-error">
+                当前所选 Agent（{AGENTS[agent].name}）未安装 CLI，请先切换可用 Agent。
+              </p>
+            )}
+            {createError && <p className="create-project-error">{createError}</p>}
+          </div>
+        </Dialog>
+
         <ConfirmDialog
           open={!!removing}
           title="移除项目"

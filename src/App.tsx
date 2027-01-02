@@ -7,9 +7,9 @@ import logo from "./assets/logo.png";
 import { HiddenPanes } from "./pane/HiddenPanes";
 import { PaneView } from "./pane/PaneView";
 import { QuotaPanel } from "./QuotaPanel";
-import { paneCwd, useStore } from "./store";
-import { closeTerminals, toggleTerminal, useDocks } from "./terminal/state";
-import { Avatar, Badge, Button, EmptyState, IconButton, Surface, Toast, cx } from "./ui";
+import { useStore } from "./store";
+import { useTerminalShortcut } from "./terminal/useTerminalShortcut";
+import { Badge, Button, EmptyState, IconButton, Surface, Toast, cx } from "./ui";
 
 const TodoWorkspace = lazy(() => import("./todos/TodoWorkspace").then((m) => ({ default: m.TodoWorkspace })));
 const CanvasWorkspace = lazy(() => import("./canvas/CanvasWorkspace").then((m) => ({ default: m.CanvasWorkspace })));
@@ -31,11 +31,11 @@ export default function App() {
   const error = useStore((s) => s.error);
   const panes = useStore((s) => s.panes);
   const sessions = useStore((s) => s.sessions);
+  const layout = useStore((s) => s.layout);
   const maximized = useStore((s) => s.maximized);
   const { addPane, showPanes, movePane, focusSession } = useStore.getState();
 
   const rowRef = useRef<HTMLDivElement>(null);
-  const lastPaneRef = useRef<string | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const [workspace, setWorkspace] = useState<OverlayWorkspace | null>(null);
   const [leavingWorkspace, setLeavingWorkspace] = useState<OverlayWorkspace | null>(null);
@@ -124,39 +124,7 @@ export default function App() {
     };
   }, [maximized]);
 
-  useEffect(() => {
-    const remember = (e: Event) => {
-      const id = (e.target as Element)?.closest?.<HTMLElement>("[data-pane]")?.dataset.pane;
-      if (id) lastPaneRef.current = id;
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (!e.ctrlKey || e.code !== "Backquote" || e.repeat || e.isComposing) return;
-      if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]')) return;
-      const row = rowRef.current;
-      const visible = Array.from(row?.querySelectorAll<HTMLElement>("[data-pane][data-session]") ?? []);
-      const target = visible.find((el) => el.dataset.pane === lastPaneRef.current) ?? visible[0];
-      const pane = useStore.getState().panes.find((p) => p.id === target?.dataset.pane);
-      if (!pane || !target?.querySelector(".pane-workspace")) return;
-      e.preventDefault();
-      e.stopPropagation();
-      toggleTerminal(pane.id, paneCwd(pane));
-    };
-    document.addEventListener("focusin", remember);
-    document.addEventListener("pointerdown", remember);
-    document.addEventListener("keydown", onKey, true);
-    const unsubscribe = useStore.subscribe((state, prev) => {
-      if (state.panes === prev.panes) return;
-      for (const id of Object.keys(useDocks.getState())) {
-        if (!state.panes.some((p) => p.id === id)) closeTerminals(id);
-      }
-    });
-    return () => {
-      document.removeEventListener("focusin", remember);
-      document.removeEventListener("pointerdown", remember);
-      document.removeEventListener("keydown", onKey, true);
-      unsubscribe();
-    };
-  }, []);
+  const lastPaneRef = useTerminalShortcut(rowRef);
 
   const startDrag = (id: string, e: ReactPointerEvent<HTMLElement>) => {
     if (e.button !== 0 || maximized) return;
@@ -200,7 +168,16 @@ export default function App() {
 
   const shown = panes.filter((p) => !p.hidden);
   const visible = maximized ? shown.filter((p) => p.id === maximized) : shown;
-  const mode = maximized ? "single" : shownCount >= 4 ? "grid" : shownCount === 3 ? "three" : shownCount === 2 ? "two" : "one";
+  const autoMode = shownCount >= 4 ? "grid" : shownCount === 3 ? "three" : shownCount === 2 ? "two" : "one";
+  const mode = maximized
+    ? "single"
+    : shownCount <= 1 || layout === "auto"
+      ? autoMode
+      : layout === "four" && shownCount < 4
+        ? autoMode
+        : (layout === "three" || layout === "grid") && shownCount < 3
+          ? autoMode
+          : layout;
 
   const handleAddPane = () => {
     if (workspace !== null) {
@@ -265,7 +242,7 @@ export default function App() {
           }
           onClick={closeWorkspace}
         >
-          <Avatar text="D" src={logo} size={28} />
+          <img src={logo} alt="" width={28} height={28} draggable={false} />
           <span className="brand-name">{import.meta.env.DEV ? "DedsiAiCoding Dev" : "DedsiAiCoding"}</span>
         </button>
         <div className="topbar-actions" role="group" aria-label="面板工具">
@@ -411,7 +388,7 @@ export default function App() {
           <div className="empty-app">
             <Surface variant="glass" className="empty-card">
               <EmptyState
-                icon={<Avatar text="D" src={logo} size={48} />}
+                icon={<img src={logo} alt="" width={48} height={48} draggable={false} />}
                 title="开始一个新面板"
                 description="选择 Agent 和项目，多个会话可以并排同时运行。"
               >
@@ -425,7 +402,7 @@ export default function App() {
           <div className="empty-app">
             <Surface variant="glass" className="empty-card">
               <EmptyState
-                icon={<Avatar text="D" src={logo} size={48} />}
+                icon={<img src={logo} alt="" width={48} height={48} draggable={false} />}
                 title={`${panes.length} 个面板已隐藏`}
                 description="隐藏的面板会继续运行，可以随时重新打开。"
               >

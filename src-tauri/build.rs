@@ -4,6 +4,8 @@ fn main() {
         apply_dev_identity();
     }
     println!("cargo:rerun-if-changed=tauri.dev.conf.json");
+    // 托盘图标由 include_image! 在编译时嵌入，单独替换图标也需要重新编译。
+    println!("cargo:rerun-if-changed=icons");
     tauri_build::build()
 }
 

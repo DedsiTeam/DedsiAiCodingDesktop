@@ -423,6 +423,10 @@
 .canvas-dock .ui-icon-btn.is-active {
   background: var(--theme-soft);
   color: var(--theme);
+  &:not(:focus-visible) {
+    outline: 1px solid var(--theme-line);
+    outline-offset: -1px;
+  }
 }
 .canvas-dock-sep {
   width: 22px;
@@ -1209,7 +1213,7 @@
 .canvas-ai-type-btn.is-active {
   background: var(--theme-soft);
   border-color: var(--theme-line);
-  color: var(--theme-text);
+  color: var(--theme);
   font-weight: 600;
 }
 .canvas-ai-examples {
@@ -1310,7 +1314,7 @@
 .canvas-ai-mode-btn.is-active {
   background: var(--theme-soft);
   border-color: var(--theme-line);
-  color: var(--theme-text);
+  color: var(--theme);
   font-weight: 600;
 }
 .canvas-ai-footer-actions {

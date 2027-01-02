@@ -44,7 +44,7 @@
 
 .code-status-flash {
   font-size: 12px;
-  color: var(--theme-text);
+  color: var(--theme);
   background: var(--theme-soft);
   border: 1px solid var(--theme-line);
   padding: 2px 8px;
@@ -134,7 +134,8 @@
   transition: background 0.1s;
 }
 
-.code-tree-row:hover {
+.code-tree-row:hover,
+.code-tree-row.is-context {
   background: var(--g100);
 }
 
@@ -479,6 +480,40 @@
   gap: 14px;
 }
 
+/* Tree Context Menu */
+.code-context-menu {
+  position: fixed;
+  z-index: 140;
+  min-width: 176px;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 0;
+  box-shadow: var(--shadow-pop);
+}
+
+.code-context-item {
+  width: 100%;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  text-align: left;
+  font-size: 12.5px;
+  color: var(--g700);
+  background: transparent;
+  border-radius: 0;
+}
+
+.code-context-item:hover {
+  background: var(--g100);
+  color: var(--theme-text);
+}
+
 /* Definition Picker Popover */
 .code-def-picker {
   position: fixed;
@@ -542,7 +577,7 @@
   flex: none;
   padding: 1px 5px;
   font-size: 10.5px;
-  color: var(--theme-text);
+  color: var(--theme);
   background: var(--theme-soft);
   border: 1px solid var(--theme-line);
 }

@@ -85,7 +85,7 @@
   gap: 5px;
   padding: 2px 7px;
   font-size: 11px;
-  color: var(--theme-text);
+  color: var(--theme);
   background: var(--theme-soft);
   border: 1px solid var(--theme-line);
   border-radius: 0;
@@ -244,7 +244,7 @@
 .md-sync-btn.is-active {
   border-color: var(--theme-line);
   background: var(--theme-soft);
-  color: var(--theme-text);
+  color: var(--theme);
 }
 
 .md-mode-group {
@@ -279,8 +279,12 @@
 }
 
 .md-mode-btn.is-active {
-  background: var(--theme);
-  color: var(--white);
+  background: var(--theme-soft);
+  color: var(--theme);
+  &:not(:focus-visible) {
+    outline: 1px solid var(--theme-line);
+    outline-offset: -1px;
+  }
 }
 
 .md-body {

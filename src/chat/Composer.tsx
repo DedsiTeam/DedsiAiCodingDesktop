@@ -604,7 +604,7 @@ export function Composer({
                         borderRadius: 0,
                         border: "1px solid var(--theme-line)",
                         background: "var(--theme-soft)",
-                        color: "var(--theme-text)",
+                        color: "var(--theme)",
                         cursor: updating ? "wait" : "pointer",
                       }}
                     >
@@ -675,7 +675,7 @@ export function Composer({
                         borderRadius: 0,
                         border: "1px solid var(--theme-line)",
                         background: "var(--theme-soft)",
-                        color: "var(--theme-text)",
+                        color: "var(--theme)",
                         cursor: updating ? "wait" : "pointer",
                       }}
                     >

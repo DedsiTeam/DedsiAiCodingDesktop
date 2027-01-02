@@ -22,6 +22,14 @@ interface Workspace {
   prompts?: Prompt[];
 }
 
+export interface StandalonePaneInput {
+  agent: AgentId;
+  projectPath: string;
+  worktreePath: string | null;
+  sessionId: string | null;
+  transferId?: string | null;
+}
+
 interface State {
   ready: boolean;
   error: string | null;
@@ -35,6 +43,9 @@ interface State {
   prompts: Prompt[];
 
   init: () => Promise<void>;
+  initStandalonePane: (input: StandalonePaneInput) => Promise<void>;
+  dockPane: (input: StandalonePaneInput) => Promise<void>;
+  exportSessionSnapshot: (sessionId: string | null) => Session | null;
   addPrompt: (title: string, text: string) => void;
   updatePrompt: (id: string, title: string, text: string) => void;
   importPrompts: (items: { title?: string; text: string }[]) => { added: number; skipped: number };
@@ -54,6 +65,7 @@ interface State {
   toggleMaximize: (id: string) => void;
 
   bindPane: (paneId: string, agent: AgentId, projectPath: string, worktreePath?: string | null) => Promise<void>;
+  createProject: (parentDir: string, name: string) => Promise<Project>;
   addProject: (path: string) => Promise<Project>;
   removeProject: (path: string) => Promise<void>;
   newSession: (paneId: string) => void;
@@ -112,7 +124,15 @@ export const paneCwd = (pane: Pane) => pane.worktreePath || pane.projectPath || 
 const MAX_VISIBLE_PANES = 4;
 
 const normalizeLayout = (value: unknown): LayoutMode =>
-  value === "one" || value === "two" || value === "three" || value === "four" || value === "grid" ? value : "two";
+  value === "auto" ||
+  value === "one" ||
+  value === "two" ||
+  value === "scroll" ||
+  value === "three" ||
+  value === "four" ||
+  value === "grid"
+    ? value
+    : "auto";
 
 function derivePromptTitle(text: string): string {
   const firstLine = text.split(/\r?\n/).find((part) => part.trim())?.trim() ?? text.trim();
@@ -402,6 +422,85 @@ export const useStore = create<State>((set, get) => {
       items: [...settle(s.items), { id: uid("n"), kind: "notice", text, error: true } as ChatItem],
     }));
 
+  let flushPendingEvents = () => {};
+  const handoffCutoff = new Map<string, number>();
+
+  const attachEventStream = async () => {
+    let queue: (SessionEvent & { seq: number })[] = [];
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const flush = () => {
+      if (timer) {
+        clearTimeout(timer);
+        timer = undefined;
+      }
+      if (!queue.length) return;
+      const batch = queue;
+      queue = [];
+      handleEvents(batch);
+    };
+    flushPendingEvents = flush;
+    await backend.onEvent((e) => {
+      if (typeof e.seq === "number") {
+        const cutoff = handoffCutoff.get(`${e.agent}:${e.sessionId}`);
+        if (cutoff !== undefined && e.seq <= cutoff) return;
+      }
+      queue.push({ ...e, seq: ++received });
+      timer ??= setTimeout(flush, 30);
+    });
+  };
+
+  const applyHandoff = async (p: Pane, transferId: string | null | undefined): Promise<boolean> => {
+    if (!transferId || !p.agent || !p.projectPath) return false;
+    const handoff = await backend.takeSessionHandoff(transferId);
+    if (!handoff?.snapshot?.remoteId) return false;
+    const cwd = paneCwd(p);
+    const snap: Session = {
+      ...handoff.snapshot,
+      projectPath: p.projectPath,
+      cwd,
+      loaded: true,
+      loading: false,
+    };
+    handoffCutoff.set(`${snap.agent}:${snap.remoteId}`, handoff.lastSeq);
+    restoring.delete(p.id);
+    set((st) => ({
+      sessions: { ...st.sessions, [snap.id]: snap },
+      panes: st.panes.map((pane) => (pane.id === p.id ? { ...pane, sessionId: snap.id } : pane)),
+    }));
+    if (handoff.buffered.length > 0) {
+      handleEvents(handoff.buffered.map((e) => ({ ...e, seq: ++received })));
+    }
+    void syncSessions(p.agent, p.projectPath, cwd).catch(() => {});
+    return true;
+  };
+
+  const restorePane = async (p: Pane) => {
+    if (!p.agent || !p.projectPath) return;
+    try {
+      const cwd = paneCwd(p);
+      if (p.worktreePath) await backend.checkWorktree(p.projectPath, cwd);
+      await syncSessions(p.agent, p.projectPath, cwd);
+      const list = sessionsFor(get().sessions, p.agent, p.projectPath, cwd);
+      const target =
+        list.find((s) => s.remoteId && s.remoteId === p.sessionId) ??
+        list[0] ??
+        addDraft(p.agent, p.projectPath, cwd);
+      get().openSession(p.id, target.id);
+    } catch (e) {
+      if (p.worktreePath) {
+        get().updatePane(p.id, { agent: null });
+        fail(e);
+        return;
+      }
+      const pane = get().panes.find((x) => x.id === p.id);
+      const s = addDraft(p.agent, p.projectPath, paneCwd(pane ?? p) || p.projectPath);
+      get().updatePane(p.id, { sessionId: s.id });
+      notice(s.id, message(e));
+    } finally {
+      restoring.delete(p.id);
+    }
+  };
+
   return {
     ready: false,
     error: null,
@@ -411,21 +510,14 @@ export const useStore = create<State>((set, get) => {
     sessions: {},
     projects: [],
     maximized: null,
-    layout: "two",
+    layout: "auto",
     prompts: [],
 
     init: async () => {
       try {
-        let queue: (SessionEvent & { seq: number })[] = [];
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        await backend.onEvent((e) => {
-          queue.push({ ...e, seq: ++received });
-          timer ??= setTimeout(() => {
-            const batch = queue;
-            queue = [];
-            timer = undefined;
-            handleEvents(batch);
-          }, 30);
+        await attachEventStream();
+        await backend.onDockPane((payload) => {
+          void get().dockPane(payload);
         });
 
         const boot = await backend.bootstrap();
@@ -469,33 +561,102 @@ export const useStore = create<State>((set, get) => {
           }, 400);
         });
         for (const p of panes) {
-          if (!p.agent || !p.projectPath) continue;
-          try {
-            const cwd = paneCwd(p);
-            if (p.worktreePath) await backend.checkWorktree(p.projectPath, cwd);
-            await syncSessions(p.agent, p.projectPath, cwd);
-            const list = sessionsFor(get().sessions, p.agent, p.projectPath, cwd);
-            const target =
-              list.find((s) => s.remoteId && s.remoteId === p.sessionId) ??
-              list[0] ??
-              addDraft(p.agent, p.projectPath, cwd);
-            get().openSession(p.id, target.id);
-          } catch (e) {
-            if (p.worktreePath) {
-              get().updatePane(p.id, { agent: null });
-              fail(e);
-              continue;
-            }
-            const pane = get().panes.find((x) => x.id === p.id);
-            const s = addDraft(p.agent, p.projectPath, paneCwd(pane ?? p) || p.projectPath);
-            get().updatePane(p.id, { sessionId: s.id });
-            notice(s.id, message(e));
-          } finally {
-            restoring.delete(p.id);
-          }
+          await restorePane(p);
         }
       } catch (e) {
         set({ ready: true, error: message(e) });
+      }
+    },
+
+    initStandalonePane: async (input) => {
+      try {
+        await attachEventStream();
+        const boot = await backend.bootstrap();
+        const ws = (boot.workspace ?? {}) as Partial<Workspace>;
+        const paneId = uid("p");
+        const canUseAgent = boot.available.includes(input.agent);
+        const targetPane: Pane = {
+          id: paneId,
+          agent: canUseAgent ? input.agent : null,
+          projectPath: canUseAgent ? input.projectPath : null,
+          worktreePath: canUseAgent ? input.worktreePath : null,
+          sessionId: canUseAgent ? input.sessionId : null,
+          sidebarOpen: false,
+        };
+        set({
+          ready: true,
+          available: boot.available,
+          projects: boot.projects,
+          layout: "one",
+          maximized: paneId,
+          prompts: normalizePrompts(ws.prompts),
+          panes: [{ ...targetPane, sessionId: null }],
+        });
+        if (!canUseAgent) {
+          set({ error: `${AGENTS[input.agent].name} CLI 未安装，无法打开该面板` });
+          return;
+        }
+        if (!(await applyHandoff(targetPane, input.transferId))) {
+          await restorePane(targetPane);
+        }
+      } catch (e) {
+        set({ ready: true, error: message(e) });
+      }
+    },
+
+    exportSessionSnapshot: (sessionId) => {
+      if (!sessionId) return null;
+      flushPendingEvents();
+      const s = get().sessions[sessionId];
+      if (!s || !s.loaded || !s.remoteId) return null;
+      return { ...s, loading: false };
+    },
+
+    dockPane: async (input) => {
+      if (!get().available.includes(input.agent)) {
+        set({ error: `${AGENTS[input.agent].name} CLI 未安装，无法还原该面板` });
+        return;
+      }
+      const norm = (value: string | null | undefined) =>
+        (value ?? "").replace(/[\\/]+/g, "/").replace(/\/$/, "").toLowerCase();
+      const targetProject = norm(input.projectPath);
+      const targetWorktree = norm(input.worktreePath);
+      const existing = get().panes.find(
+        (p) =>
+          p.agent === input.agent &&
+          norm(p.projectPath) === targetProject &&
+          norm(p.worktreePath) === targetWorktree,
+      );
+      if (existing) {
+        if (existing.hidden) get().showPanes([existing.id]);
+        set((st) => ({ maximized: st.maximized && st.maximized !== existing.id ? null : st.maximized }));
+        const target = { ...existing, sessionId: input.sessionId ?? existing.sessionId };
+        if (!(await applyHandoff(target, input.transferId))) {
+          await restorePane(target);
+        }
+        return;
+      }
+
+      const paneId = uid("p");
+      const newPane: Pane = {
+        id: paneId,
+        agent: input.agent,
+        projectPath: input.projectPath,
+        worktreePath: input.worktreePath,
+        sessionId: input.sessionId,
+        sidebarOpen: false,
+        hidden: false,
+      };
+      restoring.set(paneId, input.sessionId);
+      set((st) => {
+        const nextPanes = capVisiblePanes([...st.panes, { ...newPane, sessionId: null }], new Set([paneId]));
+        return {
+          panes: nextPanes,
+          maximized: nextPanes.filter((p) => !p.hidden).length === 1 ? paneId : null,
+        };
+      });
+      if (!(await applyHandoff(newPane, input.transferId))) {
+        await restorePane(newPane);
       }
     },
 
@@ -660,6 +821,12 @@ export const useStore = create<State>((set, get) => {
         sessionsFor(get().sessions, agent, projectPath, cwd)[0] ?? addDraft(agent, projectPath, cwd);
       get().updatePane(paneId, { agent, projectPath, worktreePath });
       get().openSession(paneId, target.id);
+    },
+
+    createProject: async (parentDir, name) => {
+      const project = await backend.createProject(parentDir, name);
+      set((st) => ({ projects: [project, ...st.projects.filter((p) => p.path !== project.path)] }));
+      return project;
     },
 
     addProject: async (path) => {

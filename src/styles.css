@@ -114,6 +114,10 @@
 }
 
 /* Quota panel */
+.quota-header,
+.quota-grid {
+  font-size: 10px;
+}
 .quota-header {
   display: flex;
   align-items: center;
@@ -122,7 +126,6 @@
   margin-bottom: 12px;
 }
 .quota-header strong {
-  font-size: 14px;
   font-weight: 650;
   color: var(--g700);
 }
@@ -149,21 +152,23 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 14px;
-  border-radius: 0;
-  border: 1px solid var(--hair);
-  background: color-mix(in srgb, var(--accent) 3%, var(--white));
+  gap: 10px;
+  padding: 0 12px 12px;
+  background: var(--white);
+  font-variant-numeric: tabular-nums;
 }
 .quota-section .ui-progress {
-  background: color-mix(in srgb, var(--accent) 12%, var(--white));
+  height: 4px;
+  background: var(--hair);
 }
 .quota-identity {
-  min-width: 0;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  gap: 9px;
+  margin: 0 -12px;
+  padding: 10px 12px;
+  background: var(--g50);
+  border-bottom: 1px solid var(--hair);
 }
 .quota-identity-main {
   flex: 1;
@@ -181,22 +186,19 @@
 }
 .quota-head strong {
   white-space: nowrap;
-  color: var(--accent);
+  color: var(--g700);
 }
 .quota-expiry {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  text-align: center;
-  font-size: 11.5px;
   color: var(--g500);
 }
 .quota-account {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11.5px;
   line-height: 1.2;
   color: var(--g500);
 }
@@ -206,10 +208,16 @@
   align-items: center;
   gap: 8px;
 }
+.quota-plan .ui-badge {
+  font-size: inherit;
+  height: 21px;
+  padding: 0 7px;
+  color: color-mix(in srgb, var(--accent) 72%, black);
+}
 .quota-groups {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
 }
 .quota-group {
   min-width: 0;
@@ -217,8 +225,11 @@
   flex-direction: column;
   gap: 10px;
 }
+.quota-group + .quota-group {
+  padding-top: 10px;
+  border-top: 1px solid var(--hair);
+}
 .quota-group-name {
-  font-size: 11.5px;
   font-weight: 600;
   color: var(--g600);
 }
@@ -230,32 +241,27 @@
 .quota-row {
   display: flex;
   align-items: baseline;
-  justify-content: space-between;
   gap: 8px;
-  font-size: 12px;
   color: var(--g700);
   white-space: nowrap;
 }
 .quota-reset {
+  flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11px;
   color: var(--g500);
 }
 .quota-row strong {
   font-weight: 600;
-  color: var(--g700);
 }
 .quota-note {
   margin-top: auto;
   padding-top: 8px;
   border-top: 1px solid var(--hair);
-  font-size: 11.5px;
   color: var(--g600);
 }
 .quota-hint {
-  font-size: 11.5px;
   color: var(--g500);
   overflow-wrap: anywhere;
 }
@@ -582,6 +588,21 @@
   min-width: 0;
   min-height: 0;
 }
+.layout-scroll {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  gap: 12px;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.layout-scroll .pane {
+  flex: 0 0 800px;
+  width: 800px;
+  min-width: 800px;
+  height: 100%;
+  min-height: 0;
+}
 
 /* Hidden panes */
 .hidden-panes {
@@ -607,7 +628,8 @@
   background: var(--white);
   color: var(--g600);
 }
-.hidden-panes__actions .ui-icon-btn:hover:not(:disabled) {
+.hidden-panes__actions .ui-icon-btn:hover:not(:disabled),
+.hidden-panes__actions .ui-icon-btn.is-active {
   border-color: var(--theme);
   background: var(--white);
   color: var(--theme);
@@ -700,7 +722,7 @@ body:has(.hidden-panes) .ui-toast {
   border-radius: 0;
   border: 1px solid var(--theme-line);
   background: var(--theme-soft);
-  color: var(--theme-text);
+  color: var(--theme);
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.02em;
@@ -1331,6 +1353,26 @@ body:has(.hidden-panes) .ui-toast {
   flex: none;
 }
 
+.standalone-pane-shell {
+  width: 100dvw;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--white);
+  overflow: hidden;
+}
+.standalone-pane-shell > .pane--standalone {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  border: 0;
+}
+.pane--standalone .pane-header {
+  cursor: default;
+}
+
 /* Setup */
 .setup {
   flex: 1;
@@ -1413,7 +1455,7 @@ body:has(.hidden-panes) .ui-toast {
   white-space: nowrap;
 }
 .project-item.is-selected .count {
-  color: var(--theme-text);
+  color: var(--theme);
   background: var(--theme-soft);
   border-color: var(--theme-line);
 }
@@ -1425,6 +1467,51 @@ body:has(.hidden-panes) .ui-toast {
 }
 .setup-row .ui-section-label {
   margin-bottom: 0;
+}
+.setup-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.create-project-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.create-project-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.create-project-field .ui-section-label {
+  margin-bottom: 0;
+}
+.create-project-dir-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+.create-project-dir-row .ui-input {
+  flex: 1;
+  min-width: 0;
+}
+.create-project-dir-row .ui-btn {
+  flex: none;
+}
+.create-project-preview {
+  padding: 8px 10px;
+  background: var(--g50);
+  border: 1px solid var(--hair);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--g500);
+  word-break: break-all;
+}
+.create-project-error {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #8f1d18;
 }
 .setup-error {
   margin: 10px 2px 0;
@@ -1595,7 +1682,7 @@ body:has(.hidden-panes) .ui-toast {
   padding: 0 9px;
   font-size: 12px;
   font-weight: 550;
-  color: var(--theme-text);
+  color: var(--theme);
   background: var(--theme-soft);
   border: 1px solid var(--theme-line);
 }
@@ -1625,8 +1712,12 @@ body:has(.hidden-panes) .ui-toast {
 }
 .tree-mode-btn.is-active {
   background: var(--theme-soft);
-  color: var(--theme-text);
+  color: var(--theme);
   font-weight: 600;
+  &:not(:focus-visible) {
+    outline: 1px solid var(--theme-line);
+    outline-offset: -1px;
+  }
 }
 .tree-card-body {
   display: flex;
@@ -2033,16 +2124,20 @@ body:has(.hidden-panes) .ui-toast {
   align-items: center;
   gap: 6px;
   padding: 4px 10px;
-  border: 1px solid var(--theme);
+  border: 1px solid var(--theme-line);
   border-radius: 0;
-  background: #fff4eb;
-  color: var(--g700);
+  background: var(--theme-soft);
+  color: var(--theme);
   font-size: 13px;
   font-weight: 650;
 }
 .git-toolbar-actions .ui-icon-btn[aria-busy="true"] {
   color: var(--theme);
-  background: #fff4eb;
+  background: var(--theme-soft);
+  &:not(:focus-visible) {
+    outline: 1px solid var(--theme-line);
+    outline-offset: -1px;
+  }
 }
 .git-toolbar-actions {
   flex-wrap: wrap;
@@ -2323,9 +2418,9 @@ body:has(.hidden-panes) .ui-toast {
   color: var(--g700);
 }
 .git-ai-btn:hover:not(:disabled) {
-  border-color: var(--theme);
+  border-color: var(--theme-line);
   background: var(--theme-soft);
-  color: var(--theme-text);
+  color: var(--theme);
 }
 .git-commit-submit {
   flex: 1;

@@ -5,6 +5,7 @@ import { STATUS_LABEL, StatusDot } from "../components/Agent";
 import { useStore } from "../store";
 import { useDocks } from "../terminal/state";
 import { ConfirmDialog, IconButton } from "../ui";
+import { LayoutPicker } from "./LayoutPicker";
 
 const reveal = (id: string) => {
   useStore.getState().showPanes([id]);
@@ -66,6 +67,7 @@ export function HiddenPanes() {
         })}
       </div>
       <div className="hidden-panes__actions">
+        <LayoutPicker visibleCount={visibleCount} />
         <IconButton
           label="全部收起"
           size="sm"

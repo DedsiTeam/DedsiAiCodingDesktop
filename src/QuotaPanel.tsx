@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore, type CSSProperties } from "react";
 import { RefreshCw } from "lucide-react";
+import { AgentMark } from "./components/Agent";
 import { RailIcon } from "./components/RailIcon";
 import { AGENT_LIST } from "./agents";
 import { backend } from "./backend";
@@ -9,7 +10,7 @@ import { Badge, IconButton, HoverCard, Indicator, Progress } from "./ui";
 const ACCENT: Record<AgentId, string> = {
   grok: "#7c5cff",
   agy: "#2f7cf6",
-  codex: "#10a37f",
+  codex: "#EC5F4A",
 };
 
 const levelColor = (left: number, accent: string) => (left <= 15 ? "#e5484d" : left <= 40 ? "#f59e0b" : accent);
@@ -40,6 +41,7 @@ function QuotaSection({ agent, entry }: { agent: Agent; entry?: Entry }) {
       style={{ "--accent": accent } as CSSProperties}
     >
       <div className="quota-identity">
+        <AgentMark agent={agent.id} size={26} />
         <div className="quota-identity-main">
           <div className="quota-head">
             <strong>{title}</strong>
@@ -75,15 +77,17 @@ function QuotaSection({ agent, entry }: { agent: Agent; entry?: Entry }) {
                       <div className="quota-window" key={j}>
                         <div className="quota-row">
                           <span>{w.label}</span>
-                          <strong style={{ color: `color-mix(in srgb, ${color} 85%, black)` }}>剩余 {left}%</strong>
+                          <span
+                            className="quota-reset"
+                            title={w.resetsAt ? new Date(w.resetsAt).toLocaleString() : undefined}
+                          >
+                            {resetText(w.resetsAt) || (left === 100 ? "尚未使用" : "\u00a0")}
+                          </span>
+                          <strong style={{ color: `color-mix(in srgb, ${color} 75%, black)` }}>
+                            {w.usedPercent >= 100 ? "已用尽" : `剩余 ${left || "<1"}%`}
+                          </strong>
                         </div>
-                        <Progress value={left} color={color} label={`${title} ${w.label}剩余额度`} />
-                        <span
-                          className="quota-reset"
-                          title={w.resetsAt ? new Date(w.resetsAt).toLocaleString() : undefined}
-                        >
-                          {resetText(w.resetsAt) || (left === 100 ? "尚未使用" : "\u00a0")}
-                        </span>
+                        <Progress value={left} color={color} label={`${title} ${g.name ?? "全部模型"} ${w.label}剩余额度`} />
                       </div>
                     );
                   })}
