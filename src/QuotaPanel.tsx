@@ -10,7 +10,7 @@ import { Badge, IconButton, HoverCard, Indicator, Progress } from "./ui";
 const ACCENT: Record<AgentId, string> = {
   grok: "#7c5cff",
   agy: "#2f7cf6",
-  codex: "#EC5F4A",
+  codex: "#10a37f",
 };
 
 const levelColor = (left: number, accent: string) => (left <= 15 ? "#e5484d" : left <= 40 ? "#f59e0b" : accent);
